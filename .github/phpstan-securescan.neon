@@ -3,6 +3,8 @@ includes:
     - vendor/phpstan/phpstan-deprecation-rules/rules.neon
 
 parameters:
+    bootstrapFiles:
+        - .github/phpstan-securescan-bootstrap.php
     level: 5
     scanDirectories:
         - inc
