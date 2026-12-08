@@ -21,6 +21,10 @@ namespace Symfony\Component\HttpFoundation {
 namespace {
     define('CREATE', 1);
     define('UPDATE', 2);
+    // Minimal GLPI Document symbol required by canUseServerUpload().
+    class Document {
+        public static string $rightname = 'document';
+    }
     class CommonDBTM {
         public static bool $canUpdate = true;
         public function can(int $id, int $right): bool { return $id > 0 && $right === UPDATE && self::$canUpdate; }
