@@ -1,0 +1,1 @@
+Rerun bootstrap after fixing the PHP setup action.
