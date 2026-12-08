@@ -816,6 +816,13 @@ final class VirusTotalScanController extends AbstractController
             if ($lastActivity <= 0 || $now - $lastActivity > self::JOB_IDLE_TTL) {
                 continue;
             }
+            // A completed VirusTotal approval no longer occupies a pending slot.
+            // Check its recorded hash directly; never hash quarantine files under
+            // the shared jobs lock.
+            $sha256 = (string) ($job['sha256'] ?? '');
+            if (VirusTotal::hasApprovedScanForHash($sha256)) {
+                continue;
+            }
             $count++;
         }
         return $count;
