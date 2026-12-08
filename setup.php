@@ -44,7 +44,7 @@ function plugin_init_securescan(): void
             $PLUGIN_HOOKS[Hooks::ADD_JAVASCRIPT]['securescan'][] = 'js/securescan-wait.js?v=' . PLUGIN_SECURESCAN_VERSION;
             $PLUGIN_HOOKS[Hooks::ADD_CSS]['securescan'][] = 'css/securescan-wait.css';
         }
-        if (Session::haveRight('config', UPDATE)) {
+        if (Session::haveRight(\\Config::$rightname, UPDATE)) {
             $PLUGIN_HOOKS[Hooks::ADD_CSS]['securescan'][] = 'css/securescan-config.css';
         }
     }
@@ -89,7 +89,7 @@ function plugin_init_securescan(): void
     ]);
 
     // Standard configuration gear from Setup > Plugins.
-    if (\Session::haveRight('config', UPDATE)) {
+    if (\Session::haveRight(\\Config::$rightname, UPDATE)) {
         $PLUGIN_HOOKS[Hooks::CONFIG_PAGE]['securescan'] = '../../front/config.form.php?forcetab=GlpiPlugin\\Securescan\\Config$1';
     }
 }
