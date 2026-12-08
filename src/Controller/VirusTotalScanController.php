@@ -63,8 +63,26 @@ final class VirusTotalScanController extends AbstractController
 
         // Completed cached verdicts do not create a pending analysis and must
         // remain available even when this user has reached the pending-job cap.
-        if (!VirusTotal::hasCachedScan($file, $submitUnknown)) {
-            // Reserve capacity before any possible VirusTotal submission.
+        $cachedResult = VirusTotal::getCachedScan($file, $submitUnknown);
+        if ($cachedResult !== null) {
+            $cachedStatus = (string) ($cachedResult['status'] ?? 'unavailable');
+            $cachedResponse = [
+                'status' => $cachedStatus,
+                'evidence' => (string) ($cachedResult['evidence'] ?? 'cached_result'),
+                'sha256' => $sha256,
+                'analysis_url' => (string) ($cachedResult['report_url'] ?? VirusTotal::getFileReportUrl($sha256) ?? ''),
+                'report_url' => (string) ($cachedResult['report_url'] ?? VirusTotal::getFileReportUrl($sha256) ?? ''),
+                'malicious' => max(0, (int) ($cachedResult['malicious'] ?? 0)),
+                'suspicious' => max(0, (int) ($cachedResult['suspicious'] ?? 0)),
+                'total' => max(0, (int) ($cachedResult['total'] ?? 0)),
+            ];
+            if (in_array($cachedStatus, ['infected', 'suspicious', 'not_found', 'unavailable'], true)) {
+                $cachedResponse['message'] = self::messageForStatus($cachedStatus);
+            }
+            return $this->json($cachedResponse);
+        }
+
+        // Reserve capacity before any possible VirusTotal submission.
             // Matching pending work is reused before counting toward the cap.
             $slot = self::reservePendingJobSlot($userId, $sha256, $filename, $source);
             if ($slot === null) {
