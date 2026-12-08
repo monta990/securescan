@@ -183,10 +183,50 @@ final class VirusTotal
      * @return array<string, mixed>
      */
     /**
+     * Read an eligible completed cache result without making a VirusTotal request.
+     * Pending analyses take precedence over negative cache entries.
+     *
+     * @return array<string,mixed>|null
+     */
+    public static function getCachedScan(string $file, bool $submitUnknown = false): ?array
+    {
+        $apiKey = Config::getVirusTotalApiKey();
+        if ($apiKey === '' || !is_file($file) || !is_readable($file)) {
+            return null;
+        }
+
+        $sha256 = hash_file('sha256', $file);
+        if (!is_string($sha256) || preg_match('/^[a-f0-9]{64}$/D', $sha256) !== 1) {
+            return null;
+        }
+
+        $approved = self::readApprovedScan($sha256, $apiKey);
+        if ($approved !== null) {
+            return $approved;
+        }
+        if (self::readPendingAnalysisId($sha256) !== null) {
+            return null;
+        }
+
+        $fileSize = filesize($file);
+        $canSubmitUnknown = $submitUnknown
+            && is_int($fileSize)
+            && $fileSize >= 0
+            && $fileSize <= self::MAX_UPLOAD_BYTES;
+        if ($canSubmitUnknown) {
+            return null;
+        }
+
+        return self::readNotFoundScan($sha256, $apiKey);
+    }
+
+    /**
      * Check local completed-result caches without making a VirusTotal request.
-     * The asynchronous controller uses this before reserving a pending-job slot.
      */
     public static function hasCachedScan(string $file, bool $submitUnknown = false): bool
+    {
+        return self::getCachedScan($file, $submitUnknown) !== null;
+    }
     {
         $apiKey = Config::getVirusTotalApiKey();
         if ($apiKey === '' || !is_file($file) || !is_readable($file)) {
