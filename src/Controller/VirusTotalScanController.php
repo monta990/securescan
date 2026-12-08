@@ -484,11 +484,11 @@ final class VirusTotalScanController extends AbstractController
         if (is_link($base) || is_link($directory)) {
             return null;
         }
-        if (!is_dir($directory) && (!$create || (!@mkdir($directory, 0700, true) && !is_dir($directory)))) {
+        if (!is_dir($directory) && (!$create || (!@mkdir($directory, 0o700, true) && !is_dir($directory)))) {
             return null;
         }
-        @chmod($base, 0700);
-        @chmod($directory, 0700);
+        @chmod($base, 0o700);
+        @chmod($directory, 0o700);
         return $directory;
     }
 
@@ -522,7 +522,7 @@ final class VirusTotalScanController extends AbstractController
             }
             return null;
         }
-        @chmod($lockPath, 0600);
+        @chmod($lockPath, 0o600);
         if (!flock($lock, LOCK_EX)) {
             fclose($lock);
             return null;
@@ -565,7 +565,7 @@ final class VirusTotalScanController extends AbstractController
                 @unlink($path);
                 return null;
             }
-            @chmod($path, 0600);
+            @chmod($path, 0o600);
             return ['reservation_token' => $token];
         } catch (\Throwable) {
             return null;
@@ -595,7 +595,7 @@ final class VirusTotalScanController extends AbstractController
             }
             return;
         }
-        @chmod($lockPath, 0600);
+        @chmod($lockPath, 0o600);
         if (!flock($lock, LOCK_EX)) {
             fclose($lock);
             return;
@@ -628,7 +628,7 @@ final class VirusTotalScanController extends AbstractController
             }
             return null;
         }
-        @chmod($lockPath, 0600);
+        @chmod($lockPath, 0o600);
         if (!flock($lock, LOCK_EX)) {
             fclose($lock);
             return null;
@@ -678,7 +678,7 @@ final class VirusTotalScanController extends AbstractController
             if (!@copy($sourceFile, $quarantineTemporary)) {
                 return null;
             }
-            @chmod($quarantineTemporary, 0600);
+            @chmod($quarantineTemporary, 0o600);
             $copiedHash = hash_file('sha256', $quarantineTemporary);
             if (!is_string($copiedHash) || !hash_equals((string) ($job['sha256'] ?? ''), $copiedHash)
                 || !@rename($quarantineTemporary, $quarantinePath)
@@ -687,7 +687,7 @@ final class VirusTotalScanController extends AbstractController
                 @unlink($quarantinePath);
                 return null;
             }
-            @chmod($quarantinePath, 0600);
+            @chmod($quarantinePath, 0o600);
 
             $job['quarantine_file'] = $token . '.bin';
             $job['last_activity_at'] = max(1, (int) ($job['last_activity_at'] ?? time()));
@@ -703,7 +703,7 @@ final class VirusTotalScanController extends AbstractController
                 @unlink($quarantinePath);
                 return null;
             }
-            @chmod($temporary, 0600);
+            @chmod($temporary, 0o600);
             if (!@rename($temporary, $path)) {
                 @unlink($temporary);
                 @unlink($quarantinePath);
@@ -896,7 +896,7 @@ final class VirusTotalScanController extends AbstractController
             }
             return false;
         }
-        @chmod($lockPath, 0600);
+        @chmod($lockPath, 0o600);
         if (!flock($lock, LOCK_EX)) {
             fclose($lock);
             return false;
@@ -912,7 +912,7 @@ final class VirusTotalScanController extends AbstractController
                 @unlink($temporary);
                 return false;
             }
-            @chmod($temporary, 0600);
+            @chmod($temporary, 0o600);
             $backup = $path . '.' . bin2hex(random_bytes(6)) . '.bak';
             if (!@rename($path, $backup)) {
                 @unlink($temporary);
@@ -967,7 +967,7 @@ final class VirusTotalScanController extends AbstractController
         if (is_link($temporary) || file_exists($temporary) || !@copy($quarantineFile, $temporary)) {
             return null;
         }
-        @chmod($temporary, 0600);
+        @chmod($temporary, 0o600);
         $restoredHash = hash_file('sha256', $temporary);
         if (!is_string($restoredHash) || !hash_equals($expectedHash, $restoredHash) || !@rename($temporary, $target)) {
             @unlink($temporary);
@@ -995,7 +995,7 @@ final class VirusTotalScanController extends AbstractController
         if ($handle === false) {
             return;
         }
-        @chmod($marker, 0600);
+        @chmod($marker, 0o600);
         if (flock($handle, LOCK_EX)) {
             clearstatcache(true, $marker);
             $modified = @filemtime($marker);
@@ -1073,7 +1073,7 @@ final class VirusTotalScanController extends AbstractController
             }
             return false;
         }
-        @chmod($lockPath, 0600);
+        @chmod($lockPath, 0o600);
         if (!flock($lock, LOCK_EX)) {
             fclose($lock);
             return false;
