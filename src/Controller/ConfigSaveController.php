@@ -60,7 +60,7 @@ final class ConfigSaveController extends AbstractController
             return new RedirectResponse(SecureScanConfig::getConfigurationUrl());
         }
 
-        if ($virusTotalApiKey !== '' && !\GlpiPlugin\Securescan\VirusTotal::isValidApiKeyShape($virusTotalApiKey)) {
+        if ($virusTotalApiKey !== '' && !VirusTotal::isValidApiKeyShape($virusTotalApiKey)) {
             \Session::addMessageAfterRedirect(
                 __s('The VirusTotal API key format is invalid.', 'securescan'),
                 false,
@@ -74,7 +74,7 @@ final class ConfigSaveController extends AbstractController
             ? ''
             : ($virusTotalApiKey !== '' ? $virusTotalApiKey : $existingVirusTotalKey);
         $virusTotalTestedHash = (string) ($storedConfig['securescan_virustotal_tested_hash'] ?? '');
-        if ($virusTotalApiKey !== '' && !hash_equals($virusTotalTestedHash, \GlpiPlugin\Securescan\VirusTotal::getTestedKeyHash($virusTotalApiKey))) {
+        if ($virusTotalApiKey !== '' && !hash_equals($virusTotalTestedHash, VirusTotal::getTestedKeyHash($virusTotalApiKey))) {
             $virusTotalTestedHash = '';
         }
         if ($removeVirusTotalKey) {
@@ -90,7 +90,7 @@ final class ConfigSaveController extends AbstractController
         }
         if (
             $virusTotalEnabled === 1
-            && !hash_equals($virusTotalTestedHash, \GlpiPlugin\Securescan\VirusTotal::getTestedKeyHash($effectiveVirusTotalKey))
+            && !hash_equals($virusTotalTestedHash, VirusTotal::getTestedKeyHash($effectiveVirusTotalKey))
         ) {
             \Session::addMessageAfterRedirect(
                 __s('Test the current VirusTotal API key successfully before enabling VirusTotal.', 'securescan'),
