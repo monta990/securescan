@@ -40,8 +40,10 @@ jobs:
           patch --batch --forward --fuzz=0 -p1 < "$RUNNER_TEMP/securescan/securescan-2.0.1.patch"
           # Node.js 24 is the supported project baseline for current development.
           sed -i "s/node-version: '22'/node-version: '24'/" .github/workflows/ci.yml
+          # Keep workflow changes out of this GITHUB_TOKEN push; the GitHub connector
+          # will publish the updated CI workflow after the source commit.
+          git restore --source=HEAD -- .github/workflows
           rm -rf .upload
-          rm -f .github/workflows/bootstrap-securescan-2.0.1.yml
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.6'
