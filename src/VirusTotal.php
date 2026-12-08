@@ -188,6 +188,20 @@ final class VirusTotal
      *
      * @return array<string,mixed>|null
      */
+    /**
+     * Check a completed approval by its stored SHA-256 without re-hashing the
+     * quarantined file. Safe to call while the pending-jobs lock is held.
+     */
+    public static function hasApprovedScanForHash(string $sha256): bool
+    {
+        $sha256 = strtolower(trim($sha256));
+        if (preg_match('/^[a-f0-9]{64}$/D', $sha256) !== 1) {
+            return false;
+        }
+        $apiKey = Config::getVirusTotalApiKey();
+        return $apiKey !== '' && self::readApprovedScan($sha256, $apiKey) !== null;
+    }
+
     public static function getCachedScan(string $file, bool $submitUnknown = false): ?array
     {
         $apiKey = Config::getVirusTotalApiKey();
