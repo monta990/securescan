@@ -34,6 +34,14 @@ $statusMethodOffset = strpos($controller, 'public function status(');
 $scanFileStart = strpos($virusTotal, 'public static function scanFile(');
 $getApprovedStart = strpos($virusTotal, 'public static function getApprovedScan(', $scanFileStart === false ? 0 : $scanFileStart);
 $scanFileSource = $scanFileStart !== false && $getApprovedStart !== false ? substr($virusTotal, $scanFileStart, $getApprovedStart - $scanFileStart) : '';
+$terminalResultAssignment = strpos($controller, '$job[\'completed_result\'] = $result;');
+$terminalResultWrite = $terminalResultAssignment === false ? false : strpos($controller, 'self::writeJob($token, $job)', $terminalResultAssignment);
+$terminalAnalysisClear = $terminalResultWrite === false ? false : strpos($controller, 'VirusTotal::completePendingAnalysis(', $terminalResultWrite);
+$terminalResultIsPersistedBeforeClear = $terminalResultAssignment !== false
+    && $terminalResultWrite !== false
+    && $terminalAnalysisClear !== false
+    && $terminalResultAssignment < $terminalResultWrite
+    && $terminalResultWrite < $terminalAnalysisClear;
 
 $checks = [
     'VirusTotal API client contains no blocking sleep loop' => !str_contains($virusTotal, 'sleep('),
@@ -67,7 +75,7 @@ $checks = [
     'VirusTotal Retry-After response header is parsed and honored' => str_contains($virusTotal, 'CURLOPT_HEADERFUNCTION') && str_contains($virusTotal, 'parseRetryAfterHeader($retryAfterHeader)'),
     'Pending modal message is not duplicated in the secondary paragraph' => str_contains($javascript, "el.keep.textContent = '';"),
     'Performance diagnostics record the VirusTotal phases without storing secrets' => str_contains($controller, 'Audit::recordPerformance(') && str_contains($audit, "'type' => 'performance'"),
-    'Completed analysis reference is cleared only after the job result is persisted' => str_contains($virusTotal, 'public static function completePendingAnalysis(') && $ordered($controller, '$job[\'completed_result\'] = $result;', 'self::writeJob($token, $job)') && $ordered($controller, 'self::writeJob($token, $job)', 'VirusTotal::completePendingAnalysis('),
+    'Completed analysis reference is cleared only after the job result is persisted' => str_contains($virusTotal, 'public static function completePendingAnalysis(') && $terminalResultIsPersistedBeforeClear,
     'Browser preflight also recognizes GLPI server-upload selector' => str_contains($javascript, 'select[name="upload_file"]'),
     'Uninstall cleanup recursively removes private quarantine files' => str_contains($uninstall, "'/virustotal-jobs'") && str_contains($uninstall, 'plugin_securescan_remove_path($path)') && str_contains($uninstall, 'plugin_securescan_remove_path($cacheDirectory)'),
     'Abandoned private jobs are reclaimed after inactivity' => str_contains($controller, 'JOB_IDLE_TTL = 1800') && str_contains($controller, 'cleanupAbandonedJobsForUser('),
