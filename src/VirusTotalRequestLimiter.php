@@ -49,26 +49,19 @@ final class VirusTotalRequestLimiter
         $userId = max(0, $userId);
 
         $path = self::statePath($directory);
-        if ($path === null || is_link($path)) {
+        if ($path === null) {
             return self::denied('local_limiter_unavailable');
         }
-
-        $handle = @fopen($path, 'c+');
-        if ($handle === false || is_link($path)) {
-            if (is_resource($handle)) {
-                fclose($handle);
-            }
-            return self::denied('local_limiter_unavailable');
+        $lock = self::acquireStateLock($path);
+        if ($lock === false) {
+            return self::denied('local_limiter_lock_failed');
         }
 
-        $locked = false;
         try {
-            if (!flock($handle, LOCK_EX)) {
-                return self::denied('local_limiter_lock_failed');
+            if (!self::recoverStatePath($path)) {
+                return self::denied('local_limiter_unavailable');
             }
-            $locked = true;
-
-            $state = self::readState($handle, $now);
+            $state = self::readState($path, $now);
             if ($state === null) {
                 return self::denied('local_limiter_state_invalid');
             }
@@ -135,16 +128,14 @@ final class VirusTotalRequestLimiter
                 'quota' => $consumeDailyQuota,
                 'user_id' => $userId,
             ];
-            if (!self::writeState($handle, $state)) {
+            if (!self::writeState($path, $state)) {
                 return self::denied('local_limiter_write_failed');
             }
 
             return ['allowed' => true];
         } finally {
-            if ($locked) {
-                flock($handle, LOCK_UN);
-            }
-            fclose($handle);
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
     }
 
@@ -154,35 +145,27 @@ final class VirusTotalRequestLimiter
         $now ??= time();
         $seconds = max(1, min(self::MAX_DEFER_SECONDS, $seconds));
         $path = self::statePath($directory);
-        if ($path === null || is_link($path)) {
+        if ($path === null) {
+            return;
+        }
+        $lock = self::acquireStateLock($path);
+        if ($lock === false) {
             return;
         }
 
-        $handle = @fopen($path, 'c+');
-        if ($handle === false || is_link($path)) {
-            if (is_resource($handle)) {
-                fclose($handle);
-            }
-            return;
-        }
-
-        $locked = false;
         try {
-            if (!flock($handle, LOCK_EX)) {
+            if (!self::recoverStatePath($path)) {
                 return;
             }
-            $locked = true;
-            $state = self::readState($handle, $now);
+            $state = self::readState($path, $now);
             if ($state === null) {
                 return;
             }
             $state['blocked_until'] = max((int) ($state['blocked_until'] ?? 0), $now + $seconds);
-            self::writeState($handle, $state);
+            self::writeState($path, $state);
         } finally {
-            if ($locked) {
-                flock($handle, LOCK_UN);
-            }
-            fclose($handle);
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
     }
 
@@ -220,37 +203,60 @@ final class VirusTotalRequestLimiter
         }
 
         $path = $canonicalDirectory . DIRECTORY_SEPARATOR . self::STATE_FILENAME;
-        if (is_link($path)) {
-            return null;
-        }
+        return is_link($path) || (file_exists($path) && !is_file($path)) ? null : $path;
+    }
 
-        // Initialize a new state file before opening it for locking. A zero-byte
-        // file is never interpreted as an empty quota ledger: it indicates an
-        // interrupted/failed write and must fail closed on subsequent requests.
-        if (!file_exists($path)) {
-            $initializer = @fopen($path, 'x');
-            if ($initializer !== false) {
-                $initialState = '{"requests":[],"blocked_until":0}';
-                $written = fwrite($initializer, $initialState);
-                $flushed = fflush($initializer);
-                fclose($initializer);
-                @chmod($path, 0600);
-                if ($written !== strlen($initialState) || !$flushed) {
-                    return null;
-                }
-            }
+    /** Acquire a stable lock path that is never renamed with the JSON ledger. */
+    private static function acquireStateLock(string $path)
+    {
+        $lockPath = $path . '.lock';
+        if (is_link($lockPath)) {
+            return false;
         }
-        return is_link($path) || !is_file($path) ? null : $path;
+        $handle = @fopen($lockPath, 'c');
+        if ($handle === false || is_link($lockPath)) {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
+            return false;
+        }
+        @chmod($lockPath, 0600);
+        if (!flock($handle, LOCK_EX)) {
+            fclose($handle);
+            return false;
+        }
+        return $handle;
+    }
+
+    /** Recover a crash between moving the old ledger and publishing its replacement. */
+    private static function recoverStatePath(string $path): bool
+    {
+        $backup = $path . '.bak';
+        if (is_link($path) || is_link($backup)) {
+            return false;
+        }
+        if (!file_exists($path) && is_file($backup)) {
+            if (!@rename($backup, $path)) {
+                return false;
+            }
+        } elseif (is_file($path) && is_file($backup)) {
+            @unlink($backup);
+        }
+        return !is_link($path) && (!file_exists($path) || is_file($path));
     }
 
     /**
-     * @param resource $handle
      * @return array{requests:array<int,array{time:int,quota:bool,user_id:int}>,blocked_until:int}|null
      */
-    private static function readState($handle, int $now): ?array
+    private static function readState(string $path, int $now): ?array
     {
-        rewind($handle);
-        $contents = stream_get_contents($handle);
+        if (!file_exists($path)) {
+            return ['requests' => [], 'blocked_until' => 0];
+        }
+        if (is_link($path) || !is_file($path) || !is_readable($path)) {
+            return null;
+        }
+        $contents = @file_get_contents($path);
         if (!is_string($contents) || strlen($contents) > self::MAX_STATE_BYTES || $contents === '') {
             return null;
         }
@@ -313,29 +319,74 @@ final class VirusTotalRequestLimiter
     }
 
     /**
-     * @param resource $handle
+     * Atomically publish a complete replacement while the stable sidecar lock is held.
+     * The prior valid ledger is recoverable if the process stops mid-replacement.
+     *
      * @param array{requests:array<int,array{time:int,quota:bool,user_id:int}>,blocked_until:int} $state
      */
-    private static function writeState($handle, array $state): bool
+    private static function writeState(string $path, array $state): bool
     {
         try {
             $json = json_encode($state, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
-            return false;
-        }
-        rewind($handle);
-        if (!ftruncate($handle, 0)) {
-            return false;
-        }
-        $written = fwrite($handle, $json);
-        if ($written !== strlen($json) || !fflush($handle)) {
-            return false;
-        }
-        $metadata = stream_get_meta_data($handle);
-        $path = $metadata['uri'] ?? null;
-        if (is_string($path) && $path !== '') {
+            if (strlen($json) > self::MAX_STATE_BYTES) {
+                return false;
+            }
+            $temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
+            $backup = $path . '.bak';
+            if (is_link($path) || is_link($backup)) {
+                return false;
+            }
+            $handle = @fopen($temporary, 'x');
+            if ($handle === false) {
+                return false;
+            }
+            @chmod($temporary, 0600);
+            $offset = 0;
+            $length = strlen($json);
+            while ($offset < $length) {
+                $written = fwrite($handle, substr($json, $offset));
+                if (!is_int($written) || $written <= 0) {
+                    fclose($handle);
+                    @unlink($temporary);
+                    return false;
+                }
+                $offset += $written;
+            }
+            $flushed = fflush($handle);
+            $synced = !function_exists('fsync') || @fsync($handle);
+            fclose($handle);
+            if (!$flushed || !$synced || $offset !== $length) {
+                @unlink($temporary);
+                return false;
+            }
+
+            if (is_file($path)) {
+                // The stable .lock file remains held across both renames.
+                if (!@rename($path, $backup)) {
+                    @unlink($temporary);
+                    return false;
+                }
+                if (!@rename($temporary, $path)) {
+                    @rename($backup, $path);
+                    @unlink($temporary);
+                    return false;
+                }
+                @unlink($backup);
+            } elseif (!@rename($temporary, $path)) {
+                @unlink($temporary);
+                return false;
+            }
             @chmod($path, 0600);
+            return true;
+        } catch (\Throwable) {
+            if (isset($temporary) && is_file($temporary)) {
+                @unlink($temporary);
+            }
+            if (isset($backup) && !file_exists($path) && is_file($backup) && !is_link($backup)) {
+                @rename($backup, $path);
+            }
+            return false;
         }
-        return true;
     }
+
 }

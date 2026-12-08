@@ -37,13 +37,17 @@ def main() -> int:
     if (version_node.findtext("num") or "").strip() != version:
         fail(f"setup.php version {version} does not match plugin.xml")
 
+    compatibility_nodes = version_node.findall("compatibility")
+    if len(compatibility_nodes) != 2 or any(not (item.text or "").strip() for item in compatibility_nodes):
+        fail("the current version must declare both non-empty compatibility bounds")
+
     url = (version_node.findtext("download_url") or "").strip()
     expected_url = f"https://github.com/monta990/securescan/releases/download/{version}/securescan-{version}.zip"
     if url != expected_url:
         fail(f"download_url must be {expected_url}")
 
-    locales = [item.text.strip() for item in node.findall("./langs/lang") if item.text]
-    if not locales or len(locales) != len(set(locales)):
+    locales = [(item.text or "").strip() for item in node.findall("./langs/lang")]
+    if not locales or any(not locale for locale in locales) or len(locales) != len(set(locales)):
         fail("plugin.xml locale declarations are empty or duplicated")
     for locale in locales:
         for extension in ("po", "mo"):

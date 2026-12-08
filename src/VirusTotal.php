@@ -588,7 +588,7 @@ final class VirusTotal
         if ($path === null || is_link($path)) {
             return;
         }
-        self::cleanupNotFoundScans(dirname($path));
+        // Approved results have a 15-minute lifetime, unlike the 5-minute negative cache.
         try {
             $temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
             $json = json_encode([

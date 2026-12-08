@@ -228,6 +228,12 @@
         const formData = new FormData();
         formData.append('filename', upload.filename);
         formData.append('source', upload.source);
+        // Bind shared GLPI_UPLOAD_DIR selections to the form's current target;
+        // the server re-checks Document-create and item-update permissions.
+        const targetItemtype = form.querySelector('[name="itemtype"]');
+        const targetItemsId = form.querySelector('[name="items_id"]');
+        if (targetItemtype && targetItemtype.value) formData.append('target_itemtype', targetItemtype.value);
+        if (targetItemsId && targetItemsId.value) formData.append('target_items_id', targetItemsId.value);
         const csrf = form.querySelector('input[name="_glpi_csrf_token"]')
             || document.querySelector('input[name="_glpi_csrf_token"]');
         const csrfMeta = document.querySelector('meta[name="glpi:csrf_token"], meta[name="csrf-token"]');
