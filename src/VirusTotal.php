@@ -282,15 +282,15 @@ final class VirusTotal
         if ($httpStatus === 200) {
             $payload = self::decodePayload((string) ($response['body'] ?? ''));
             if ($payload === null) {
-                                return self::withReportUrl(array_merge(self::baseResult($sha256, 'pending', 'analysis_invalid_json'), [
-            'analysis_id' => $analysisId,
-            'timings' => [
-            'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
-            'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
-            'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
-            'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-            ],
-            ]));
+                return self::withReportUrl(array_merge(self::baseResult($sha256, 'pending', 'analysis_invalid_json'), [
+                    'analysis_id' => $analysisId,
+                    'timings' => [
+                        'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
+                        'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
+                        'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
+                        'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
+                    ],
+                ]));
             }
 
             $normalized = self::normalizeAnalysis($payload);
@@ -321,16 +321,16 @@ final class VirusTotal
             $errorPayload = self::decodePayload((string) ($response['body'] ?? ''));
             $errorCode = is_array($errorPayload) ? (string) ($errorPayload['error']['code'] ?? '') : '';
             if ($errorCode === 'NotAvailableYet') {
-                            return self::withReportUrl(array_merge(self::baseResult($sha256, 'pending', 'analysis_not_available_yet', $httpStatus), [
-            'analysis_id' => $analysisId,
-            'retry_after' => self::ANALYSIS_POLL_MIN_INTERVAL_SECONDS,
-            'timings' => [
-            'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
-            'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
-            'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
-            'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-            ],
-            ]));
+                return self::withReportUrl(array_merge(self::baseResult($sha256, 'pending', 'analysis_not_available_yet', $httpStatus), [
+                    'analysis_id' => $analysisId,
+                    'retry_after' => self::ANALYSIS_POLL_MIN_INTERVAL_SECONDS,
+                    'timings' => [
+                        'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
+                        'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
+                        'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
+                        'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
+                    ],
+                ]));
             }
         }
 
@@ -342,27 +342,27 @@ final class VirusTotal
             $retryAfter = $httpStatus === 429
                 ? max(1, (int) ($response['retry_after'] ?? 30))
                 : self::ANALYSIS_POLL_MIN_INTERVAL_SECONDS;
-                    return self::withReportUrl(array_merge(self::baseResult($sha256, 'pending', $evidence, $httpStatus), [
-        'analysis_id' => $analysisId,
-        'retry_after' => $retryAfter,
-        'timings' => [
-        'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
-        'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
-        'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
-        'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-        ],
-        ]));
+            return self::withReportUrl(array_merge(self::baseResult($sha256, 'pending', $evidence, $httpStatus), [
+                'analysis_id' => $analysisId,
+                'retry_after' => $retryAfter,
+                'timings' => [
+                    'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
+                    'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
+                    'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
+                    'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
+                ],
+            ]));
         }
 
-            return self::withReportUrl(array_merge(self::baseResult($sha256, 'unavailable', $evidence, $httpStatus), [
-    'analysis_id' => $analysisId,
-    'timings' => [
-    'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
-    'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
-    'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
-    'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-    ],
-    ]));
+        return self::withReportUrl(array_merge(self::baseResult($sha256, 'unavailable', $evidence, $httpStatus), [
+            'analysis_id' => $analysisId,
+            'timings' => [
+                'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
+                'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
+                'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
+                'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
+            ],
+        ]));
     }
 
     /**
