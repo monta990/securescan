@@ -5,11 +5,14 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: read
+
 concurrency:
   group: securescan-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
 jobs:
   cli-tests:
     name: CLI and regression checks — PHP ${{ matrix.php }}
@@ -38,9 +41,144 @@ jobs:
       - run: python tools/compile_locales.py
       - run: bash tools/run-cli-tests.sh "${{ matrix.php }}"
       - run: node --check public/js/securescan-wait.js
+
+  glpi-quality:
+    name: GLPI-aware PHP and Twig analysis — GLPI ${{ matrix.glpi }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        glpi: ['11.0', '12.0']
+    env:
+      COMPOSER_PROCESS_TIMEOUT: 0
+      COMPOSER_NO_INTERACTION: 1
+      COMPOSER_NO_AUDIT: 1
+      COMPOSER_HTTP_TIMEOUT: 180
+      COMPOSER_HTTP_RETRY: 5
+      COMPOSER_HTTP_RETRY_DELAY: 2
+      COMPOSER_MAX_PARALLEL_HTTP: 4
+      COMPOSER_IPRESOLVE: 4
+    steps:
+      - name: Checkout plugin source
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Checkout trusted GLPI source
+        uses: actions/checkout@v5
+        with:
+          repository: glpi-project/glpi
+          ref: ${{ matrix.glpi == '11.0' && '11.0/bugfixes' || '12.0/bugfixes' }}
+          path: glpi
+          persist-credentials: false
+
+      - name: Verify GLPI source version
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -r '
+            $path = "glpi/version.php";
+            if (!is_file($path)) {
+              fwrite(STDERR, "GLPI version.php missing\\n");
+              exit(1);
+            }
+            include $path;
+            $version = $CFG_GLPI["version"] ?? null;
+            if (!is_string($version) || !str_starts_with($version, getenv("EXPECTED_GLPI_PREFIX"))) {
+              fwrite(STDERR, "Unexpected GLPI version: " . var_export($version, true) . "\\n");
+              exit(1);
+            }
+            echo "Verified GLPI $version\\n";
+          '
+        env:
+          EXPECTED_GLPI_PREFIX: ${{ matrix.glpi == '11.0' && '11.' || '12.' }}
+
+      - name: Set up PHP and Composer
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: bcmath, curl, dom, gd, intl, ldap, mbstring, mysqli, sodium, xml, zip
+          tools: composer:v2
+          coverage: none
+
+      - name: Install GLPI development analysis tools
+        working-directory: glpi
+        shell: bash
+        run: |
+          set -euo pipefail
+          composer install --no-interaction --prefer-dist --no-progress --ignore-platform-req=php+ --no-scripts
+
+      - name: Generate required GLPI TCPDF font assets
+        if: matrix.glpi == '12.0'
+        working-directory: glpi
+        run: php bin/console glpi:system:generate_tcpdf_fonts
+
+      - name: Prepare plugin analysis workspace
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p glpi/plugins/securescan
+          cp -a setup.php hook.php src templates locales public glpi/plugins/securescan/
+          cp -a config.php glpi/plugins/securescan/ 2>/dev/null || true
+
+      - name: Verify installed GLPI PSR-4 namespace and class-to-file mapping
+        shell: bash
+        run: |
+          set -euo pipefail
+          php -r '
+            $root = "glpi/plugins/securescan/src";
+            $prefix = "GlpiPlugin\\\\Securescan\\\\";
+            $failures = [];
+            $files = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root));
+            foreach ($files as $file) {
+              if (!$file->isFile() || $file->getExtension() !== "php") continue;
+              $source = file_get_contents($file->getPathname());
+              if (!preg_match("/namespace\\\\s+([^;]+);/", $source, $ns)) continue;
+              if (!str_starts_with(trim($ns[1]), rtrim($prefix, "\\\\"))) continue;
+              if (!preg_match("/\\\\bclass\\\\s+(\\\\w+)/", $source, $class)) continue;
+              $relative = substr($file->getPathname(), strlen($root) + 1);
+              $expected = str_replace("/", "\\\\", substr($relative, 0, -4));
+              if ($class[1] !== basename($expected)) $failures[] = $relative . ": class/file mismatch";
+            }
+            if ($failures !== []) {
+              fwrite(STDERR, implode("\\n", $failures) . "\\n");
+              exit(1);
+            }
+            echo "PSR-4 source layout check passed.\\n";
+          '
+          php -r 'require "glpi/vendor/autoload.php"; exit(class_exists("GlpiPlugin\\\\Securescan\\\\Antivirus") ? 0 : 1);'
+
+      - name: PHP-CS-Fixer GLPI plugin style check
+        working-directory: glpi
+        shell: bash
+        run: |
+          set -euo pipefail
+          vendor/bin/php-cs-fixer check --using-cache=no --diff plugins/securescan/src
+
+      - name: PHP lint with deprecated syntax detection
+        working-directory: glpi
+        run: vendor/bin/parallel-lint --exclude vendor --exclude tests plugins/securescan
+
+      - name: Twig lint using GLPI rules (zero-violation gate)
+        working-directory: glpi
+        run: |
+          vendor/bin/twigcs --ansi --no-interaction --ruleset='Glpi\\Tools\\GlpiTwigRuleset' plugins/securescan/templates
+
+      - name: PHPStan with GLPI extensions
+        working-directory: glpi
+        run: |
+          vendor/bin/phpstan analyse --no-progress --error-format=table --memory-limit=1G plugins/securescan/src
+
+      - name: Psalm security and taint analysis
+        working-directory: glpi
+        run: |
+          vendor/bin/psalm --no-cache --no-progress --output-format=github --root-dir=plugins/securescan plugins/securescan/src
+
   package:
     name: Build installable SecureScan ZIP
-    needs: cli-tests
+    needs: [cli-tests, glpi-quality]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
@@ -58,15 +196,19 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zip unzip
           bash scripts/package.sh "$RUNNER_TEMP/securescan-dist"
-          archive="$(find "$RUNNER_TEMP/securescan-dist" -maxdepth 1 -type f -name 'securescan-*.zip' -print -quit)"
-          test -n "$archive"
-          test -f "$archive"
-          test -f "$archive.sha256"
+          archive="$RUNNER_TEMP/securescan-dist/securescan-$(php -r 'include "setup.php"; echo PLUGIN_SECURESCAN_VERSION;').zip"
+          test -s "$archive"
+          test -s "$archive.sha256"
           (cd "$(dirname "$archive")" && sha256sum --check "$(basename "$archive").sha256")
           unzip -tq "$archive"
-      - uses: actions/upload-artifact@v6
+          test "$(unzip -Z1 "$archive" | grep -c '^securescan/setup.php$')" -eq 1
+          test "$(unzip -Z1 "$archive" | cut -d/ -f1 | sort -u)" = "securescan"
+          test "$(find "$RUNNER_TEMP/securescan-dist" -maxdepth 1 -type f | wc -l)" -eq 2
+
+      - name: Upload final installable ZIP only
+        uses: actions/upload-artifact@v6
         with:
-          name: securescan-installable
-          path: ${{ runner.temp }}/securescan-dist/securescan-*.zip*
+          name: securescan-2.0.1-installable
+          path: ${{ runner.temp }}/securescan-dist/securescan-*.zip
           if-no-files-found: error
           retention-days: 14
