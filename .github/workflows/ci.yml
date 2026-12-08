@@ -107,6 +107,7 @@ jobs:
           set -euo pipefail
           mkdir -p glpi/plugins/securescan
           cp -a setup.php hook.php src templates locales public glpi/plugins/securescan/
+          cp .github/phpstan-securescan-bootstrap.php glpi/plugins/securescan/phpstan-securescan-bootstrap.php
           cp .github/phpstan-securescan.neon glpi/phpstan-securescan.neon
           cp .github/psalm-securescan.xml glpi/psalm-securescan.xml
 
