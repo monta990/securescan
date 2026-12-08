@@ -8,6 +8,20 @@ namespace Glpi\Controller {
     }
 }
 
+namespace GlpiPlugin\Securescan {
+    /**
+     * Keep this controller regression test independent from VirusTotal's
+     * external scan cache. The fixture has no approved cached scan.
+     */
+    final class VirusTotal
+    {
+        public static function hasApprovedScanForHash(string $sha256): bool
+        {
+            return false;
+        }
+    }
+}
+
 namespace {
     $base = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'securescan-stage-' . bin2hex(random_bytes(8));
     $tmp = $base . DIRECTORY_SEPARATOR . 'tmp';
