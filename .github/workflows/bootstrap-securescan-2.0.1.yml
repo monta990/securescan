@@ -36,6 +36,7 @@ jobs:
           # The release patch adds these updated project files; replace their 2.0.0 copies first.
           rm -f .github/workflows/ci.yml HANDOFF.md scripts/package.sh
           rm -f tools/compile_locales.py tools/run-cli-tests.sh tools/validate-plugin-xml.py
+          rm -f tests/VirusTotalRequestLimiterTest.php
           patch --batch --forward --fuzz=0 -p1 < "$RUNNER_TEMP/securescan/securescan-2.0.1.patch"
           # Node.js 24 is the supported project baseline for current development.
           sed -i "s/node-version: '22'/node-version: '24'/" .github/workflows/ci.yml
