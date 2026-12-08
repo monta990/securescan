@@ -38,10 +38,39 @@ final class ConfigSaveController extends AbstractController
         $virusTotalAutoUpload = $request->request->getInt('securescan_virustotal_auto_upload', 0) === 1 ? 1 : 0;
         $virusTotalApiKey = trim($request->request->getString('securescan_virustotal_api_key'));
         $removeVirusTotalKey = $request->request->getInt('securescan_virustotal_remove_key', 0) === 1;
-        $vtGlobalPerMinute = max(1, min(1000, $request->request->getInt('securescan_virustotal_global_per_minute', (int) ($storedConfig['securescan_virustotal_global_per_minute'] ?? 4))));
-        $vtGlobalPerDay = max(1, min(100000, $request->request->getInt('securescan_virustotal_global_per_day', (int) ($storedConfig['securescan_virustotal_global_per_day'] ?? 500))));
-        $vtUserPerMinute = max(1, min($vtGlobalPerMinute, $request->request->getInt('securescan_virustotal_user_per_minute', (int) ($storedConfig['securescan_virustotal_user_per_minute'] ?? 3))));
-        $vtUserPerDay = max(1, min($vtGlobalPerDay, $request->request->getInt('securescan_virustotal_user_per_day', (int) ($storedConfig['securescan_virustotal_user_per_day'] ?? 100))));
+        $quotaFields = [
+            'securescan_virustotal_global_per_minute' => ['default' => (int) ($storedConfig['securescan_virustotal_global_per_minute'] ?? 4), 'min' => 1, 'max' => 1000],
+            'securescan_virustotal_global_per_day' => ['default' => (int) ($storedConfig['securescan_virustotal_global_per_day'] ?? 500), 'min' => 1, 'max' => 100000],
+            'securescan_virustotal_user_per_minute' => ['default' => (int) ($storedConfig['securescan_virustotal_user_per_minute'] ?? 3), 'min' => 1, 'max' => 1000],
+            'securescan_virustotal_user_per_day' => ['default' => (int) ($storedConfig['securescan_virustotal_user_per_day'] ?? 100), 'min' => 1, 'max' => 100000],
+        ];
+        $quotaValues = [];
+        $postedValues = $request->request->all();
+        foreach ($quotaFields as $field => $bounds) {
+            if (!array_key_exists($field, $postedValues)) {
+                $quotaValues[$field] = $bounds['default'];
+                continue;
+            }
+            $rawValue = $postedValues[$field];
+            $numericValue = is_int($rawValue) || is_float($rawValue) || (is_string($rawValue) && is_numeric(trim($rawValue)))
+                ? (float) $rawValue
+                : NAN;
+            if (!is_finite($numericValue) || floor($numericValue) !== $numericValue
+                || $numericValue < $bounds['min'] || $numericValue > $bounds['max']
+            ) {
+                \\Session::addMessageAfterRedirect(
+                    __s('VirusTotal quota values must be whole numbers within the allowed limits.', 'securescan'),
+                    false,
+                    ERROR
+                );
+                return new RedirectResponse(SecureScanConfig::getConfigurationUrl());
+            }
+            $quotaValues[$field] = (int) $numericValue;
+        }
+        $vtGlobalPerMinute = $quotaValues['securescan_virustotal_global_per_minute'];
+        $vtGlobalPerDay = $quotaValues['securescan_virustotal_global_per_day'];
+        $vtUserPerMinute = min($vtGlobalPerMinute, $quotaValues['securescan_virustotal_user_per_minute']);
+        $vtUserPerDay = min($vtGlobalPerDay, $quotaValues['securescan_virustotal_user_per_day']);
         if ($removeVirusTotalKey) {
             $virusTotalEnabled = 0;
             $virusTotalAutoUpload = 0;

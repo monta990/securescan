@@ -70,17 +70,8 @@ final class VirusTotalScanController extends AbstractController
             if ($slot === null) {
                 return $this->json(['status' => 'error', 'message' => __s('You already have the maximum number of pending VirusTotal analyses. Wait for one to finish before adding another file.', 'securescan')], 429);
             }
-            if (isset($slot['existing_token'])) {
-                return $this->json([
-                    'status' => 'pending',
-                    'evidence' => 'existing_pending_job_reused',
-                    'sha256' => $sha256,
-                    'analysis_url' => VirusTotal::getFileReportUrl($sha256) ?? '',
-                    'report_url' => VirusTotal::getFileReportUrl($sha256) ?? '',
-                    'token' => (string) $slot['existing_token'],
-                    'retry_after' => 2,
-                ]);
-            }
+            // Each browser form/tab gets an independent pending-job token.
+            // The API analysis itself remains hash-scoped and can be shared.
             $reservationToken = (string) ($slot['reservation_token'] ?? '');
         }
 
