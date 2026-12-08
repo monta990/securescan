@@ -92,7 +92,6 @@ final class VirusTotal
         $fileSize = filesize($file);
         $canSubmitUnknown = $submitUnknown
             && is_int($fileSize)
-            && $fileSize >= 0
             && $fileSize <= self::MAX_UPLOAD_BYTES;
         if (!$canSubmitUnknown) {
             $notFound = self::readNotFoundScan($sha256, $apiKey);
@@ -225,7 +224,6 @@ final class VirusTotal
         $fileSize = filesize($file);
         $canSubmitUnknown = $submitUnknown
             && is_int($fileSize)
-            && $fileSize >= 0
             && $fileSize <= self::MAX_UPLOAD_BYTES;
         if ($canSubmitUnknown) {
             return null;
@@ -978,7 +976,7 @@ final class VirusTotal
             }
 
             $fileSize = filesize($file);
-            if (!is_int($fileSize) || $fileSize < 0 || $fileSize > self::MAX_UPLOAD_BYTES) {
+            if (!is_int($fileSize) || $fileSize > self::MAX_UPLOAD_BYTES) {
                 curl_close($curl);
                 return ['http_status' => 0, 'body' => '', 'error' => 'upload_file_too_large'];
             }

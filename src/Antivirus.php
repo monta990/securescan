@@ -32,7 +32,7 @@ final class Antivirus
      * entry containing the definitive Document ID without weakening the
      * pre-storage security check.
      *
-     * @var array<int, array{status: string, scan_verdict: string, scan_evidence: string, exit_code: ?int, sha256: ?string, size: ?int, providers: array<string, array<string, mixed>>}>
+     * @var \WeakMap<\Document, array{status: string, scan_verdict: string, scan_evidence: string, exit_code: ?int, sha256: ?string, size: ?int, providers: array<string, array<string, mixed>>}>|null
      */
     private static ?\WeakMap $pendingScans = null;
 
@@ -433,13 +433,16 @@ final class Antivirus
      */
     private static function extractUploadPath(array $input): array
     {
+        $tmpDirectory = defined('GLPI_TMP_DIR') ? constant('GLPI_TMP_DIR') : null;
+        $uploadDirectory = defined('GLPI_UPLOAD_DIR') ? constant('GLPI_UPLOAD_DIR') : null;
+
         if (!empty($input['_filename']) && is_array($input['_filename'])) {
             $filename = reset($input['_filename']);
 
             return [
                 'present' => true,
-                'path'    => is_string($filename)
-                    ? self::resolveUploadPath(GLPI_TMP_DIR, $filename)
+                'path'    => is_string($filename) && is_string($tmpDirectory)
+                    ? self::resolveUploadPath($tmpDirectory, $filename)
                     : null,
             ];
         }
@@ -447,7 +450,9 @@ final class Antivirus
         if (!empty($input['upload_file']) && is_string($input['upload_file'])) {
             return [
                 'present' => true,
-                'path'    => self::resolveUploadPath(GLPI_UPLOAD_DIR, $input['upload_file']),
+                'path'    => is_string($uploadDirectory)
+                    ? self::resolveUploadPath($uploadDirectory, $input['upload_file'])
+                    : null,
             ];
         }
 
@@ -545,7 +550,7 @@ final class Antivirus
 
         while (true) {
             $status = proc_get_status($process);
-            $running = (bool) ($status['running'] ?? false);
+            $running = (bool) ($status['running']);
 
             foreach ([1, 2] as $pipeId) {
                 if (!isset($pipes[$pipeId]) || !is_resource($pipes[$pipeId])) {
@@ -568,7 +573,7 @@ final class Antivirus
                     @proc_terminate($process, 15);
                     usleep(250000);
                     $status = proc_get_status($process);
-                    if (($status['running'] ?? false) === true) {
+                    if (($status['running']) === true) {
                         @proc_terminate($process, 9);
                     }
                 }
@@ -578,7 +583,7 @@ final class Antivirus
             }
 
             if (!$running) {
-                $exitCode = (int) ($status['exitcode'] ?? -1);
+                $exitCode = (int) ($status['exitcode']);
                 if ($exitCode < 0) {
                     $exitCode = (int) proc_close($process);
                 } else {
@@ -592,7 +597,7 @@ final class Antivirus
                 @proc_terminate($process, 15);
                 usleep(250000);
                 $status = proc_get_status($process);
-                if (($status['running'] ?? false) === true) {
+                if (($status['running']) === true) {
                     @proc_terminate($process, 9);
                 }
                 $exitCode = 124;

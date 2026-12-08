@@ -322,7 +322,7 @@ final class VirusTotalScanController extends AbstractController
         }
         VirusTotal::completePendingAnalysis((string) ($job['sha256'] ?? ''));
         $jobPerformance['analysis_poll_ms_total'] = max(0, (int) ($job['analysis_poll_ms_total'] ?? 0));
-        $jobPerformance['analysis_poll_ms'] = max(0, (int) ($result['timings']['analysis_poll_ms'] ?? $pollWallMs));
+        $jobPerformance['analysis_poll_ms'] = max(0, (int) $result['timings']['analysis_poll_ms']);
         foreach (['analysis_connect_ms', 'analysis_tls_ms', 'analysis_first_byte_ms'] as $timingKey) {
             if (isset($result['timings'][$timingKey])) {
                 $jobPerformance[$timingKey] = max(0, (int) $result['timings'][$timingKey]);
@@ -423,7 +423,7 @@ final class VirusTotalScanController extends AbstractController
 
     private static function canUseServerUpload(Request $request): bool
     {
-        if (!\Session::haveRight('document', CREATE)) {
+        if (!\Session::haveRight(\Document::$rightname, CREATE)) {
             return false;
         }
         $itemtype = $request->request->getString('target_itemtype');
@@ -509,6 +509,17 @@ final class VirusTotalScanController extends AbstractController
         return $directory;
     }
 
+    /**
+     * Re-check a path for a symbolic link after filesystem operations.
+     *
+     * This method call intentionally avoids treating an earlier is_link()
+     * result as a guarantee about a later filesystem state.
+     */
+    private static function isSymbolicLink(string $path): bool
+    {
+        return is_link($path);
+    }
+
     private static function isSafeStagedFilename(string $filename): bool
     {
         // GLPI prepends a random upload tag to the user's original filename.
@@ -533,7 +544,7 @@ final class VirusTotalScanController extends AbstractController
             return null;
         }
         $lock = @fopen($lockPath, 'c');
-        if ($lock === false || is_link($lockPath)) {
+        if ($lock === false || self::isSymbolicLink($lockPath)) {
             if (is_resource($lock)) {
                 fclose($lock);
             }
@@ -590,7 +601,7 @@ final class VirusTotalScanController extends AbstractController
             return;
         }
         $lock = @fopen($lockPath, 'c');
-        if ($lock === false || is_link($lockPath)) {
+        if ($lock === false || self::isSymbolicLink($lockPath)) {
             if (is_resource($lock)) {
                 fclose($lock);
             }
@@ -623,7 +634,7 @@ final class VirusTotalScanController extends AbstractController
             return null;
         }
         $lock = @fopen($lockPath, 'c');
-        if ($lock === false || is_link($lockPath)) {
+        if ($lock === false || self::isSymbolicLink($lockPath)) {
             if (is_resource($lock)) {
                 fclose($lock);
             }
@@ -900,7 +911,7 @@ final class VirusTotalScanController extends AbstractController
             return false;
         }
         $lock = @fopen($lockPath, 'c');
-        if ($lock === false || is_link($lockPath)) {
+        if ($lock === false || self::isSymbolicLink($lockPath)) {
             if (is_resource($lock)) {
                 fclose($lock);
             }
@@ -913,7 +924,7 @@ final class VirusTotalScanController extends AbstractController
         }
         try {
             // Admission counting and all metadata changes share this stable lock.
-            if (is_link($path) || !is_file($path)) {
+            if (self::isSymbolicLink($path) || !is_file($path)) {
                 return false;
             }
             $temporary = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
@@ -1077,7 +1088,7 @@ final class VirusTotalScanController extends AbstractController
             return false;
         }
         $lock = @fopen($lockPath, 'c');
-        if ($lock === false || is_link($lockPath)) {
+        if ($lock === false || self::isSymbolicLink($lockPath)) {
             if (is_resource($lock)) {
                 fclose($lock);
             }

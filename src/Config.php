@@ -175,7 +175,7 @@ final class Config extends \Config
         }
     }
 
-    public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0)
+    public function getTabNameForItem(CommonGLPI $item, $withtemplate = 0): string
     {
         if ($item instanceof \Config) {
             return self::createTabEntry(self::getTypeName());
@@ -188,9 +188,9 @@ final class Config extends \Config
         CommonGLPI $item,
         $tabnum = 1,
         $withtemplate = 0
-    ) {
+    ): bool {
         if ($item instanceof \Config) {
-            return self::showForConfig($item, $withtemplate);
+            self::showForConfig($item, $withtemplate);
         }
 
         return true;
@@ -198,7 +198,7 @@ final class Config extends \Config
 
     public static function showForConfig(\Config $config, $withtemplate = 0): void
     {
-        if (!Session::haveRight('config', UPDATE)) {
+        if (!Session::haveRight(\Config::$rightname, UPDATE)) {
             return;
         }
 
