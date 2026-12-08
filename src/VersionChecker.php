@@ -300,7 +300,7 @@ final class VersionChecker
         $path = self::cachePath();
         $dir = dirname($path);
 
-        if (!is_dir($dir) && !mkdir($dir, 0750, true) && !is_dir($dir)) {
+        if (!is_dir($dir) && !mkdir($dir, 0o750, true) && !is_dir($dir)) {
             return;
         }
 
