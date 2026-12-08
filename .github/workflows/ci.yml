@@ -81,7 +81,7 @@ jobs:
       - name: Set up PHP and Composer
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: ${{ matrix.glpi == '12.0' && '8.3' || '8.2' }}
           extensions: bcmath, curl, dom, gd, intl, ldap, mbstring, mysqli, sodium, xml, zip
           tools: composer:v2
           coverage: none
@@ -100,11 +100,6 @@ jobs:
         run: |
           set -euo pipefail
           composer install --no-interaction --prefer-dist --no-progress --ignore-platform-req=php+ --no-scripts
-
-      - name: Generate GLPI TCPDF font assets
-        if: matrix.glpi == '12.0'
-        working-directory: glpi
-        run: php bin/console glpi:system:generate_tcpdf_fonts
 
       - name: Prepare plugin analysis workspace
         shell: bash
@@ -133,7 +128,7 @@ jobs:
 
       - name: Psalm security and taint analysis
         working-directory: glpi
-        run: vendor/bin/psalm --no-cache --no-progress --output-format=github --root-dir=plugins/securescan plugins/securescan/src
+        run: vendor/bin/psalm --no-cache --no-progress --output-format=github -c psalm-securescan.xml
 
   package:
     name: Build installable SecureScan ZIP

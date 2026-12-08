@@ -286,10 +286,25 @@
             await sleep(delaySeconds * 1000, state.abort.signal);
             const pollingToken = typeof result.token === 'string' && result.token !== '' ? result.token : jobToken;
             if (!pollingToken) throw new Error('SecureScan lost the pending analysis token.');
-            result = await fetchJson(endpoint(`/ajax/Scan/Status/${encodeURIComponent(pollingToken)}`), {
-                method: 'POST',
-                headers: ajaxHeaders,
-            }, state.abort.signal);
+            try {
+                result = await fetchJson(endpoint(`/ajax/Scan/Status/${encodeURIComponent(pollingToken)}`), {
+                    method: 'POST',
+                    headers: ajaxHeaders,
+                }, state.abort.signal);
+            } catch (error) {
+                if (error && error.name === 'AbortError') throw error;
+                const retryable = error && (
+                    error.retryable === true
+                    || /HTTP (?:408|425|429|5\\d\\d)\\b/.test(error.message || '')
+                    || /Failed to fetch|NetworkError|Load failed/i.test(error.message || '')
+                );
+                if (!retryable) throw error;
+                const attempts = state.transientFailures || 0;
+                await sleep(Math.min(60000, 2000 * (2 ** Math.min(5, attempts))), state.abort.signal);
+                state.transientFailures = attempts + 1;
+                continue;
+            }
+            state.transientFailures = 0;
             if (result.status === 'pending') {
                 if (typeof result.token !== 'string' || result.token === '') {
                     throw new Error('SecureScan did not return the pending analysis token.');
@@ -336,6 +351,7 @@
             cancelled: false,
             pendingTokens: new Set(),
             ajaxHeaders: null,
+            transientFailures: 0,
             cancel: () => {
                 if (state.cancelled) return;
                 state.cancelled = true;

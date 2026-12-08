@@ -1084,14 +1084,18 @@ final class VirusTotal
     {
         $error = $response['error'] ?? '';
         if (in_array($error, [
-            'local_rate_limit',
-            'local_user_rate_limit',
-            'local_daily_quota',
-            'local_user_daily_quota',
             'local_limiter_unavailable',
             'local_limiter_lock_failed',
             'local_limiter_state_invalid',
             'local_limiter_write_failed',
+        ], true)) {
+            return 'local_limiter_storage_error';
+        }
+        if (in_array($error, [
+            'local_rate_limit',
+            'local_user_rate_limit',
+            'local_daily_quota',
+            'local_user_daily_quota',
         ], true)) {
             return 'local_rate_limit';
         }

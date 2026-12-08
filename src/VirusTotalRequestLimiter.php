@@ -61,6 +61,9 @@ final class VirusTotalRequestLimiter
             if (!self::recoverStatePath($path)) {
                 return self::denied('local_limiter_unavailable');
             }
+            if (!file_exists($path) && !self::writeState($path, ['requests' => [], 'blocked_until' => 0])) {
+                return self::denied('local_limiter_write_failed');
+            }
             $state = self::readState($path, $now);
             if ($state === null) {
                 return self::denied('local_limiter_state_invalid');
