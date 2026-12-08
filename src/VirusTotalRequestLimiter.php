@@ -196,7 +196,7 @@ final class VirusTotalRequestLimiter
         if (!is_dir($directory) && !@mkdir($directory, 0o700, true) && !is_dir($directory)) {
             return null;
         }
-        if (is_link($directory)) {
+        if (self::isSymbolicLink($directory)) {
             return null;
         }
         @chmod($directory, 0o700);
@@ -209,6 +209,14 @@ final class VirusTotalRequestLimiter
         return is_link($path) || (file_exists($path) && !is_file($path)) ? null : $path;
     }
 
+    /**
+     * Re-check a path for a symbolic link after filesystem operations.
+     */
+    private static function isSymbolicLink(string $path): bool
+    {
+        return is_link($path);
+    }
+
     /** Acquire a stable lock path that is never renamed with the JSON ledger. */
     private static function acquireStateLock(string $path)
     {
@@ -217,7 +225,7 @@ final class VirusTotalRequestLimiter
             return false;
         }
         $handle = @fopen($lockPath, 'c');
-        if ($handle === false || is_link($lockPath)) {
+        if ($handle === false || self::isSymbolicLink($lockPath)) {
             if (is_resource($handle)) {
                 fclose($handle);
             }

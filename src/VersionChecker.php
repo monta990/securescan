@@ -75,9 +75,7 @@ final class VersionChecker
                 return self::buildResult($installed, $release['version'], $release['release_url'], 'online');
             }
         } catch (Throwable $e) {
-            if (class_exists('Toolbox') && method_exists('Toolbox', 'logInFile')) {
-                \Toolbox::logInFile('securescan', 'GitHub version check failed: ' . $e->getMessage());
-            }
+            \Toolbox::logInFile('securescan', 'GitHub version check failed: ' . $e->getMessage());
         }
 
         if ($cache !== null && $cache['latest_version'] !== null) {
@@ -239,15 +237,20 @@ final class VersionChecker
         ];
     }
 
-    private static function cachePath(): string
+    private static function cachePath(): ?string
     {
-        return rtrim(GLPI_PLUGIN_DOC_DIR, '/\\') . '/securescan/github-version.json';
+        $directory = defined('GLPI_PLUGIN_DOC_DIR') ? constant('GLPI_PLUGIN_DOC_DIR') : null;
+        if (!is_string($directory) || $directory === '') {
+            return null;
+        }
+
+        return rtrim($directory, '/\\') . '/securescan/github-version.json';
     }
 
     private static function readCache(): ?array
     {
         $path = self::cachePath();
-        if (!is_readable($path)) {
+        if ($path === null || !is_readable($path)) {
             return null;
         }
 
@@ -298,6 +301,9 @@ final class VersionChecker
     private static function writeCache(?string $latestVersion, string $releaseUrl, string $status = 'success'): void
     {
         $path = self::cachePath();
+        if ($path === null) {
+            return;
+        }
         $dir = dirname($path);
 
         if (!is_dir($dir) && !mkdir($dir, 0o750, true) && !is_dir($dir)) {
