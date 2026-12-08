@@ -63,7 +63,7 @@ $checks = [
         return $start !== false && $end !== false && !str_contains(substr($virusTotal, $start, $end - $start), 'self::request(');
     })(),
     'A pending pre-storage verdict preserves the staged temporary file for retry' => str_contains($antivirus, "['status'] === 'pending'") && str_contains($antivirus, '$removeStagedFile'),
-    'Pending VirusTotal jobs copy the staged file into private quarantine' => str_contains($controller, 'copy($sourceFile, $quarantineTemporary)') && str_contains($controller, 'chmod($quarantinePath, 0600)'),
+    'Pending VirusTotal jobs copy the staged file into private quarantine' => str_contains($controller, '@copy($sourceFile, $quarantineTemporary)') && str_contains($controller, 'chmod($quarantinePath, 0o600)'),
     'Analysis polling reads the private quarantine copy rather than GLPI temp storage' => str_contains($controller, 'self::resolveJobFile($token)'),
     'Clean analysis restores the exact GLPI staged filename before replay' => str_contains($controller, 'self::restoreStagedFile(') && str_contains($javascript, 'form.requestSubmit'),
     'Staged filenames permit Unicode and spaces while rejecting path characters' => str_contains($controller, 'private static function isSafeStagedFilename(') && str_contains($controller, 'str_starts_with($path, rtrim($base, DIRECTORY_SEPARATOR)'),
