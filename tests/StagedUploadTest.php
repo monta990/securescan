@@ -72,6 +72,39 @@ namespace {
     $duplicateToken = $invoke('createJob', [$job, $source]);
     $check('Identical pending job reuses the existing private copy and token', is_string($token) && $duplicateToken === $token);
 
+    // Browser starts always reserve a slot before creating the job. Even when
+    // two tabs upload identical content with the same staged basename, each
+    // reservation must result in an independent private job token.
+    $reservationOne = $invoke('reservePendingJobSlot', [9, $hash, $filename, 'tmp']);
+    $reservationTwo = $invoke('reservePendingJobSlot', [9, $hash, $filename, 'tmp']);
+    $reservationOneToken = is_array($reservationOne) ? (string) ($reservationOne['reservation_token'] ?? '') : '';
+    $reservationTwoToken = is_array($reservationTwo) ? (string) ($reservationTwo['reservation_token'] ?? '') : '';
+    $browserTokenOne = $reservationOneToken !== ''
+        ? $invoke('createJob', [$job, $source, $reservationOneToken])
+        : null;
+    $browserTokenTwo = $reservationTwoToken !== ''
+        ? $invoke('createJob', [$job, $source, $reservationTwoToken])
+        : null;
+    $check(
+        'Two browser reservations for the same upload receive distinct pending tokens',
+        is_string($browserTokenOne)
+        && is_string($browserTokenTwo)
+        && $browserTokenOne !== $browserTokenTwo
+        && $browserTokenOne !== $token
+        && $browserTokenTwo !== $token
+    );
+
+    foreach ([$browserTokenOne, $browserTokenTwo] as $browserToken) {
+        if (is_string($browserToken)) {
+            $invoke('deleteJob', [$browserToken]);
+        }
+    }
+    foreach ([$reservationOneToken, $reservationTwoToken] as $reservationToken) {
+        if ($reservationToken !== '') {
+            $invoke('releasePendingJobSlot', [$reservationToken]);
+        }
+    }
+
     if (is_string($token)) {
         $quarantine = $invoke('resolveJobFile', [$token]);
         $check('Private quarantine copy exists and matches the expected SHA-256', is_string($quarantine) && hash_file('sha256', $quarantine) === $hash);
