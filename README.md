@@ -568,7 +568,7 @@ The VirusTotal API key is stored through GLPI's secure configuration mechanism a
 
 ### Private asynchronous VirusTotal files
 
-When VirusTotal analysis is pending, SecureScan keeps a private protected copy under `GLPI_PLUGIN_DOC_DIR/securescan/virustotal-jobs`. Jobs are bound to the logged-in GLPI user, the copied file is checked against its SHA-256, and job files are removed after completion or expiry (24 hours). The web server must not expose the GLPI plugin document directory.
+When VirusTotal analysis is pending, SecureScan keeps a private protected copy under `GLPI_PLUGIN_DOC_DIR/securescan/virustotal-jobs`. Jobs are bound to the logged-in GLPI user, the copied file is checked against its SHA-256, and job files are removed after completion or expiry (24 hours). An authenticated Cancel action removes the local pending job immediately; jobs without a browser status poll for 30 minutes are reclaimed on that user's next analysis request. Completed VirusTotal verdicts no longer consume a pending-analysis slot while SecureScan finishes any local staged-file restore. The web server must not expose the GLPI plugin document directory.
 
 ### VirusTotal privacy and license restrictions
 

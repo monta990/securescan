@@ -12,20 +12,59 @@ $twig = file_get_contents($root . '/templates/config.html.twig');
 $configCss = file_get_contents($root . '/public/css/securescan-config.css');
 $audit = file_get_contents($root . '/src/Audit.php');
 
+$ordered = static function (string $source, string $before, string $after, int $offset = 0): bool {
+    $beforePosition = strpos($source, $before, $offset);
+    $afterPosition = strpos($source, $after, $offset);
+    return $beforePosition !== false && $afterPosition !== false && $beforePosition < $afterPosition;
+};
+
+$statusRouteIsPostOnly = is_string($controller)
+    && str_contains($controller, "#[Route('/ajax/Scan/Status/{token}', name: 'securescan_scan_status', methods: ['POST'])]");
+$statusEndpoint = 'endpoint(`/ajax/Scan/Status/${encodeURIComponent(pollingToken)}`)';
+$statusEndpointOffset = is_string($javascript) ? strpos($javascript, $statusEndpoint) : false;
+$statusRequestStart = $statusEndpointOffset === false
+    ? false
+    : strrpos(substr($javascript, 0, $statusEndpointOffset), 'fetchJson(');
+$statusRequestEnd = $statusEndpointOffset === false
+    ? false
+    : strpos($javascript, '}, state.abort.signal);', $statusEndpointOffset);
+$statusPollingRequestIsPost = $statusRequestStart !== false
+    && $statusRequestEnd !== false
+    && str_contains(substr($javascript, $statusRequestStart, $statusRequestEnd - $statusRequestStart), "method: 'POST'");
+
+$writeJobStart = is_string($controller) ? strpos($controller, 'private static function writeJob(') : false;
+$writeJobEnd = $writeJobStart === false ? false : strpos($controller, 'private static function restoreStagedFile(', $writeJobStart);
+$writeJobSource = $writeJobStart !== false && $writeJobEnd !== false
+    ? substr($controller, $writeJobStart, $writeJobEnd - $writeJobStart)
+    : '';
+$writeJobLockStart = strpos($writeJobSource, 'flock($lock, LOCK_EX)');
+$writeJobReplace = strpos($writeJobSource, '@rename($path, $backup)');
+$writeJobUnlock = strpos($writeJobSource, 'flock($lock, LOCK_UN)');
+$writeJobLockCoversReplacement = $writeJobLockStart !== false
+    && $writeJobReplace !== false
+    && $writeJobUnlock !== false
+    && $writeJobLockStart < $writeJobReplace
+    && $writeJobReplace < $writeJobUnlock;
+
+
+
 $checks = [
     'preflight Start sends X-Glpi-Csrf-Token header' => is_string($javascript) && str_contains($javascript, "ajaxHeaders['X-Glpi-Csrf-Token'] = csrfToken"),
     'preflight keeps X-Requested-With for GLPI AJAX semantics' => is_string($javascript) && str_contains($javascript, "'X-Requested-With': 'XMLHttpRequest'"),
     'preflight reads token from form or GLPI csrf meta tag' => is_string($javascript) && str_contains($javascript, 'meta[name="glpi:csrf_token"]'),
-    'state-mutating status endpoint is POST-only' => is_string($controller) && str_contains($controller, "methods: ['POST']") && str_contains($javascript, "method: 'POST'"),
-    'status route does not remain GET-only' => is_string($controller) && !preg_match("/Route\('\/ajax\/Scan\/Status\/\{token\}'.*methods: \['GET'\]/", $controller),
+    'status route is exactly POST-only and browser polling uses POST on that route' => $statusRouteIsPostOnly && $statusPollingRequestIsPost,
     'preflight requires an authenticated GLPI session' => is_string($controller) && str_contains($controller, 'private function canUsePreflight(): bool') && str_contains($controller, 'return (int) \\Session::getLoginUserID() > 0;'),
-    'pending jobs have a per-user cap' => is_string($controller) && str_contains($controller, 'MAX_PENDING_JOBS_PER_USER = 5') && str_contains($controller, 'countActiveJobsForUser'),
+    'pending jobs have a per-user cap and idle reclamation' => is_string($controller) && str_contains($controller, 'MAX_PENDING_JOBS_PER_USER = 5') && str_contains($controller, 'JOB_IDLE_TTL = 1800') && str_contains($controller, 'cleanupAbandonedJobsForUser'),
+    'completed analyses do not consume pending slots' => is_string($controller) && str_contains($controller, 'completed_result') && str_contains($controller, 'completedStatus'),
     'private-job cleanup runs independently of selected engine' => is_string($setup) && strpos($setup, 'cleanupExpiredJobsOnRequest()') < strpos($setup, 'if ($selectedEngine === EngineSelector::VIRUSTOTAL)'),
     'plugin declares CSP compatibility after adapting its runtime assets' => is_string($setup) && str_contains($setup, "'csp_compliant' => true"),
     'shared server uploads require explicit Document and target-item authorization' => is_string($controller) && str_contains($controller, 'canUseServerUpload') && str_contains($controller, "haveRight('document', CREATE)") && str_contains($controller, '$item->can($itemsId, UPDATE)'),
-    'shared upload authorization runs before resolving the staged file' => is_string($controller) && strpos($controller, 'canUseServerUpload($request)') < strpos($controller, 'resolveStagedFile($source, $filename)'),
-    'pending capacity is reserved before VirusTotal is contacted' => is_string($controller) && strpos($controller, 'reservePendingJobSlot(') < strpos($controller, 'VirusTotal::scanFile('),
-    'job metadata updates use the same lock as pending-capacity admission' => is_string($controller) && str_contains($controller, "'.jobs.lock'"),
+    'shared upload authorization runs before resolving the staged file' => is_string($controller) && $ordered($controller, 'canUseServerUpload($request)', 'resolveStagedFile($source, $filename)'),
+    'cached VirusTotal verdicts bypass pending-slot reservation' => is_string($controller) && str_contains($controller, '!VirusTotal::hasCachedScan($file, $submitUnknown)') && str_contains($virusTotal, 'public static function hasCachedScan('),
+    'pending capacity is reserved before VirusTotal is contacted' => is_string($controller) && $ordered($controller, 'reservePendingJobSlot($userId, $sha256, $filename, $source)', 'VirusTotal::scanFile($file, $submitUnknown)'),
+    'writeJob holds the shared jobs lock across metadata replacement' => $writeJobLockCoversReplacement,
+    'pending-job cancellation is authenticated and POST-only' => is_string($controller) && str_contains($controller, "#[Route('/ajax/Scan/Cancel/{token}', name: 'securescan_scan_cancel', methods: ['POST'])]") && str_contains($controller, 'deleteJobForUser($token, (int) \\Session::getLoginUserID())'),
+    'browser cancellation requests server-side cleanup for tracked jobs' => is_string($javascript) && str_contains($javascript, '/ajax/Scan/Cancel/') && str_contains($javascript, 'keepalive: true') && str_contains($javascript, 'pendingTokens'),
     'CSP configuration template avoids inline scripts and handlers' => is_string($twig) && !preg_match('/<script\\b|\\son[a-z]+\\s*=/i', $twig),
     'limiter applies both global and per-user quotas' => is_string($limiter) && str_contains($limiter, '$userMinuteRequests') && str_contains($limiter, '$userDailyRequests'),
     'VirusTotal caches unknown hashes by API key and hash' => is_string($virusTotal) && str_contains($virusTotal, 'readNotFoundScan($sha256, $apiKey)') && str_contains($virusTotal, 'storeNotFoundScan($result, $apiKey)'),

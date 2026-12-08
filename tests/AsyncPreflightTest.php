@@ -17,6 +17,24 @@ if (!is_string($virusTotal) || !is_string($limiter) || !is_string($controller) |
     exit(1);
 }
 
+$ordered = static function (string $source, string $before, string $after, int $offset = 0): bool {
+    $beforePosition = strpos($source, $before, $offset);
+    $afterPosition = strpos($source, $after, $offset);
+    return $beforePosition !== false && $afterPosition !== false && $beforePosition < $afterPosition;
+};
+
+$statusRouteIsPostOnly = str_contains($controller, "#[Route('/ajax/Scan/Status/{token}', name: 'securescan_scan_status', methods: ['POST'])]");
+$statusEndpoint = 'endpoint(`/ajax/Scan/Status/${encodeURIComponent(pollingToken)}`)';
+$statusEndpointOffset = strpos($javascript, $statusEndpoint);
+$statusRequestStart = $statusEndpointOffset === false ? false : strrpos(substr($javascript, 0, $statusEndpointOffset), 'fetchJson(');
+$statusRequestEnd = $statusEndpointOffset === false ? false : strpos($javascript, '}, state.abort.signal);', $statusEndpointOffset);
+$statusPollingRequestIsPost = $statusRequestStart !== false && $statusRequestEnd !== false
+    && str_contains(substr($javascript, $statusRequestStart, $statusRequestEnd - $statusRequestStart), "method: 'POST'");
+$statusMethodOffset = strpos($controller, 'public function status(');
+$scanFileStart = strpos($virusTotal, 'public static function scanFile(');
+$getApprovedStart = strpos($virusTotal, 'public static function getApprovedScan(', $scanFileStart === false ? 0 : $scanFileStart);
+$scanFileSource = $scanFileStart !== false && $getApprovedStart !== false ? substr($virusTotal, $scanFileStart, $getApprovedStart - $scanFileStart) : '';
+
 $checks = [
     'VirusTotal API client contains no blocking sleep loop' => !str_contains($virusTotal, 'sleep('),
     'VirusTotal API client does not disable the PHP execution time limit' => !str_contains($virusTotal, 'set_time_limit(0)'),
@@ -24,12 +42,12 @@ $checks = [
         && str_contains($virusTotal, '\'/analyses/\' . rawurlencode($analysisId)'),
     'Analysis status polling bypasses local file-report quota accounting' => str_contains($virusTotal, 'str_starts_with($path, \'/analyses/\')'),
     'Start route is authenticated and uses POST' => str_contains($controller, "#[Route('/ajax/Scan/Start'") && str_contains($controller, "methods: ['POST']"),
-    'Status route is POST-only and the browser uses POST for polling' => str_contains($controller, "#[Route('/ajax/Scan/Status/{token}'") && str_contains($controller, "methods: ['POST']") && str_contains($javascript, "method: 'POST'") && !preg_match("/Route\\('\\/ajax\\/Scan\\/Status\\/\\{token\\}'.*methods: \\[\\x27GET\\x27/", $controller),
+    'Status route is exactly POST-only and the browser POST belongs to status polling' => $statusRouteIsPostOnly && $statusPollingRequestIsPost,
     'Job is bound to user and staged-file hash' => str_contains($controller, "'user_id' => " . '$userId') && str_contains($controller, '\'sha256\' => $response[\'sha256\']'),
     'Polling revalidates the staged file SHA-256' => str_contains($controller, 'hash_equals((string) ($job[\'sha256\'] ?? \'\'), $actualHash)'),
-    'Start route releases PHP session lock before VirusTotal I/O' => strpos($controller, 'self::releaseSessionLock();') < strpos($controller, 'VirusTotal::scanFile($file, !empty'),
-    'Status route releases PHP session lock before VirusTotal I/O' => strpos($controller, 'self::releaseSessionLock();', strpos($controller, 'public function status(')) < strpos($controller, 'VirusTotal::pollAnalysis('),
-    'Existing analysis is checked before another file-report lookup' => strpos($virusTotal, 'readPendingAnalysisId($sha256)') < strpos($virusTotal, "self::request('GET', '/files/'"),
+    'Start route releases PHP session lock before VirusTotal I/O' => $ordered($controller, 'self::releaseSessionLock();', 'VirusTotal::scanFile($file, $submitUnknown)'),
+    'Status route releases PHP session lock before VirusTotal I/O' => $statusMethodOffset !== false && $ordered($controller, 'self::releaseSessionLock();', 'VirusTotal::pollAnalysis(', $statusMethodOffset),
+    'Existing analysis is checked before another file-report lookup' => $ordered($scanFileSource, 'readPendingAnalysisId($sha256)', "self::request('GET', '/files/"),
     'Normal GLPI upload hook is cache-only, with no synchronous VirusTotal call' => str_contains($antivirus, 'VirusTotal::getApprovedScan(') && !str_contains($antivirus, 'VirusTotal::scanFile(') && str_contains($virusTotal, 'public static function getApprovedScan('),
     'Cache-only approval function contains no outbound API request' => (function () use ($virusTotal): bool {
         $start = strpos($virusTotal, 'public static function getApprovedScan(');
@@ -49,10 +67,14 @@ $checks = [
     'VirusTotal Retry-After response header is parsed and honored' => str_contains($virusTotal, 'CURLOPT_HEADERFUNCTION') && str_contains($virusTotal, 'parseRetryAfterHeader($retryAfterHeader)'),
     'Pending modal message is not duplicated in the secondary paragraph' => str_contains($javascript, "el.keep.textContent = '';"),
     'Performance diagnostics record the VirusTotal phases without storing secrets' => str_contains($controller, 'Audit::recordPerformance(') && str_contains($audit, "'type' => 'performance'"),
-    'Completed analysis reference is cleared only after the job result is persisted' => str_contains($virusTotal, 'public static function completePendingAnalysis(') && str_contains($controller, 'VirusTotal::completePendingAnalysis('),
+    'Completed analysis reference is cleared only after the job result is persisted' => str_contains($virusTotal, 'public static function completePendingAnalysis(') && $ordered($controller, "$"."job['completed_result'] = $result;", 'self::writeJob($token, $job)') && $ordered($controller, 'self::writeJob($token, $job)', 'VirusTotal::completePendingAnalysis('),
     'Browser preflight also recognizes GLPI server-upload selector' => str_contains($javascript, 'select[name="upload_file"]'),
     'Uninstall cleanup recursively removes private quarantine files' => str_contains($uninstall, "'/virustotal-jobs'") && str_contains($uninstall, 'plugin_securescan_remove_path($path)') && str_contains($uninstall, 'plugin_securescan_remove_path($cacheDirectory)'),
-    'Abandoned private jobs are cleaned opportunistically during authenticated requests' => str_contains($setup, 'cleanupExpiredJobsOnRequest()') && str_contains($controller, 'public static function cleanupExpiredJobsOnRequest()'),
+    'Abandoned private jobs are reclaimed after inactivity' => str_contains($controller, 'JOB_IDLE_TTL = 1800') && str_contains($controller, 'cleanupAbandonedJobsForUser('),
+    'Authenticated users can cancel their own pending jobs' => str_contains($controller, 'deleteJobForUser($token, (int) \\Session::getLoginUserID())') && str_contains($controller, 'securescan_scan_cancel'),
+    'Browser cancel sends a keepalive request to release the server-side job' => str_contains($javascript, '/ajax/Scan/Cancel/') && str_contains($javascript, 'keepalive: true'),
+    'Completed results do not occupy pending-job slots' => str_contains($controller, "completed_result") && str_contains($controller, 'completedStatus'),
+    'Cached verdicts are checked before reserving a pending slot' => str_contains($controller, 'VirusTotal::hasCachedScan($file, $submitUnknown)') && str_contains($virusTotal, 'public static function hasCachedScan('),
     'Browser displays VirusTotal report link and polls status route' => str_contains($javascript, 'analysis_url') && str_contains($javascript, '/ajax/Scan/Status/'),
     'Browser replays the original form only after clean results' => str_contains($javascript, "result.status !== 'clean'") && str_contains($javascript, 'form.requestSubmit'),
     'Preflight script is loaded whenever VirusTotal is the selected engine' => str_contains($setup, '$selectedEngine === EngineSelector::VIRUSTOTAL'),
