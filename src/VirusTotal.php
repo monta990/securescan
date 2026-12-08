@@ -289,7 +289,7 @@ final class VirusTotal
                         'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
                         'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
                         'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-                    ],
+                ],
                 ]));
             }
 
@@ -329,7 +329,7 @@ final class VirusTotal
                         'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
                         'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
                         'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-                    ],
+                ],
                 ]));
             }
         }
@@ -350,7 +350,7 @@ final class VirusTotal
                         'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
                         'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
                         'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-                    ],
+                ],
             ]));
         }
 
@@ -361,7 +361,7 @@ final class VirusTotal
                         'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
                         'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
                         'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-                    ],
+                ],
         ]));
     }
 
@@ -573,11 +573,11 @@ final class VirusTotal
         if (is_link($base) || is_link($directory)) {
             return null;
         }
-        if (!is_dir($directory) && (!$createDirectory || (!@mkdir($directory, 0700, true) && !is_dir($directory)))) {
+        if (!is_dir($directory) && (!$createDirectory || (!@mkdir($directory, 0o700, true) && !is_dir($directory)))) {
             return null;
         }
-        @chmod($base, 0700);
-        @chmod($directory, 0700);
+        @chmod($base, 0o700);
+        @chmod($directory, 0o700);
         return $directory . DIRECTORY_SEPARATOR . $sha256 . '.json';
     }
 
@@ -627,7 +627,7 @@ final class VirusTotal
                 @unlink($temporary);
                 return;
             }
-            @chmod($temporary, 0600);
+            @chmod($temporary, 0o600);
             if (!@rename($temporary, $path)) {
                 @unlink($temporary);
             }
@@ -646,11 +646,11 @@ final class VirusTotal
         if (is_link($base) || is_link($directory)) {
             return null;
         }
-        if (!is_dir($directory) && (!$createDirectory || (!@mkdir($directory, 0700, true) && !is_dir($directory)))) {
+        if (!is_dir($directory) && (!$createDirectory || (!@mkdir($directory, 0o700, true) && !is_dir($directory)))) {
             return null;
         }
-        @chmod($base, 0700);
-        @chmod($directory, 0700);
+        @chmod($base, 0o700);
+        @chmod($directory, 0o700);
         return $directory . DIRECTORY_SEPARATOR . $sha256 . '-' . self::getTestedKeyHash($apiKey) . '.json';
     }
 
@@ -699,7 +699,7 @@ final class VirusTotal
                 @unlink($temporary);
                 return;
             }
-            @chmod($temporary, 0600);
+            @chmod($temporary, 0o600);
             if (!@rename($temporary, $path)) {
                 @unlink($temporary);
             }
@@ -746,12 +746,12 @@ final class VirusTotal
             return null;
         }
         if (!is_dir($directory)) {
-            if (!$createDirectory || (!@mkdir($directory, 0700, true) && !is_dir($directory))) {
+            if (!$createDirectory || (!@mkdir($directory, 0o700, true) && !is_dir($directory))) {
                 return null;
             }
         }
-        @chmod($baseDirectory, 0700);
-        @chmod($directory, 0700);
+        @chmod($baseDirectory, 0o700);
+        @chmod($directory, 0o700);
         return $directory . DIRECTORY_SEPARATOR . $sha256 . '.json';
     }
 
@@ -792,7 +792,7 @@ final class VirusTotal
             if (@file_put_contents($temporary, $json, LOCK_EX) === false) {
                 return;
             }
-            @chmod($temporary, 0600);
+            @chmod($temporary, 0o600);
             if (!@rename($temporary, $path)) {
                 @unlink($temporary);
             }
