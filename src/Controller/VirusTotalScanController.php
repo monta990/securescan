@@ -295,7 +295,7 @@ final class VirusTotalScanController extends AbstractController
         if (($result['evidence'] ?? '') !== 'local_rate_limit') {
             $job['poll_count'] = max(0, (int) ($job['poll_count'] ?? 0)) + 1;
         }
-        $job['analysis_poll_ms_total'] = max(0, (int) ($job['analysis_poll_ms_total'] ?? 0))
+        $job['analysis_poll_ms_total'] = max(0, (int) ($job['analysis_poll_ms_total']))
             + max(0, (int) ($result['timings']['analysis_poll_ms'] ?? $pollWallMs));
         $jobPerformance = is_array($job['performance'] ?? null) ? $job['performance'] : [];
         $jobPerformance['quarantine_hash_ms'] = max(0, (int) ($jobPerformance['quarantine_hash_ms'] ?? 0)) + $hashCheckMs;
@@ -518,6 +518,15 @@ final class VirusTotalScanController extends AbstractController
     private static function isSymbolicLink(string $path): bool
     {
         return is_link($path);
+    }
+
+    /**
+     * Re-check the file type after acquiring the jobs lock without relying on
+     * an earlier filesystem check; the path may have changed while waiting.
+     */
+    private static function isRegularFile(string $path): bool
+    {
+        return is_file($path);
     }
 
     private static function isSafeStagedFilename(string $filename): bool
@@ -924,7 +933,7 @@ final class VirusTotalScanController extends AbstractController
         }
         try {
             // Admission counting and all metadata changes share this stable lock.
-            if (self::isSymbolicLink($path) || !is_file($path)) {
+            if (self::isSymbolicLink($path) || !self::isRegularFile($path)) {
                 return false;
             }
             $temporary = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
