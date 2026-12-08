@@ -41,7 +41,7 @@ jobs:
           sed -i "s/node-version: '22'/node-version: '24'/" .github/workflows/ci.yml
           rm -rf .upload
           rm -f .github/workflows/bootstrap-securescan-2.0.1.yml
-      - uses: actions/setup-php@v2
+      - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.6'
           extensions: curl, dom, fileinfo, gettext, intl, json, mbstring, openssl, simplexml, xml, xmlreader, xmlwriter, zip
