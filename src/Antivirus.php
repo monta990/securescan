@@ -965,7 +965,7 @@ final class Antivirus
             // file/scan/recursion limits. Remove any conflicting user setting.
             $tokens = array_values(array_filter(
                 $tokens,
-                static fn (string $token): bool => preg_match('/^--alert-exceeds-max(?:=.*)?$/i', $token) !== 1
+                static fn(string $token): bool => preg_match('/^--alert-exceeds-max(?:=.*)?$/i', $token) !== 1
             ));
             $filePosition = array_search($file, $tokens, true);
             if ($filePosition === false) {
