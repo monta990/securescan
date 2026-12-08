@@ -224,6 +224,22 @@
         }
     });
 
+    const cancelPendingJobs = (state) => {
+        if (!state || !(state.pendingTokens instanceof Set) || !state.ajaxHeaders) return;
+        for (const token of state.pendingTokens) {
+            // Use an independent keepalive request: aborting the poll must not
+            // abort the authenticated server-side cleanup request.
+            fetch(endpoint(`/ajax/Scan/Cancel/${encodeURIComponent(token)}`), {
+                method: 'POST',
+                headers: state.ajaxHeaders,
+                credentials: 'same-origin',
+                cache: 'no-store',
+                keepalive: true,
+            }).catch(() => {});
+        }
+        state.pendingTokens.clear();
+    };
+
     const startOne = async (form, upload, current, total, state) => {
         const formData = new FormData();
         formData.append('filename', upload.filename);
@@ -241,12 +257,22 @@
         if (csrfToken) formData.append('_glpi_csrf_token', csrfToken);
         const ajaxHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
         if (csrfToken) ajaxHeaders['X-Glpi-Csrf-Token'] = csrfToken;
+        state.ajaxHeaders = ajaxHeaders;
 
         let result = await fetchJson(endpoint('/ajax/Scan/Start'), {
             method: 'POST',
             headers: ajaxHeaders,
             body: formData,
         }, state.abort.signal);
+
+        let jobToken = '';
+        if (result.status === 'pending') {
+            if (typeof result.token !== 'string' || result.token === '') {
+                throw new Error('SecureScan did not return a pending analysis token.');
+            }
+            jobToken = result.token;
+            state.pendingTokens.add(jobToken);
+        }
 
         updateOverlay(current, total, upload.filename, result.status === 'pending' ? text.pending : text.start, result.analysis_url);
         while (result.status === 'pending') {
@@ -258,10 +284,22 @@
                 ? Math.min(600, Math.max(1, serverDelay))
                 : 6;
             await sleep(delaySeconds * 1000, state.abort.signal);
-            result = await fetchJson(endpoint(`/ajax/Scan/Status/${encodeURIComponent(result.token)}`), {
+            const pollingToken = typeof result.token === 'string' && result.token !== '' ? result.token : jobToken;
+            if (!pollingToken) throw new Error('SecureScan lost the pending analysis token.');
+            result = await fetchJson(endpoint(`/ajax/Scan/Status/${encodeURIComponent(pollingToken)}`), {
                 method: 'POST',
                 headers: ajaxHeaders,
             }, state.abort.signal);
+            if (result.status === 'pending') {
+                if (typeof result.token !== 'string' || result.token === '') {
+                    throw new Error('SecureScan did not return the pending analysis token.');
+                }
+                jobToken = result.token;
+                state.pendingTokens.add(jobToken);
+            } else {
+                state.pendingTokens.delete(pollingToken);
+                jobToken = '';
+            }
             updateOverlay(current, total, upload.filename, result.status === 'pending' ? text.pending : text.clean, result.analysis_url);
         }
 
@@ -296,8 +334,12 @@
         const state = {
             abort: new AbortController(),
             cancelled: false,
+            pendingTokens: new Set(),
+            ajaxHeaders: null,
             cancel: () => {
+                if (state.cancelled) return;
                 state.cancelled = true;
+                cancelPendingJobs(state);
                 state.abort.abort();
                 activeForms.delete(form);
                 activeStateValues.delete(state);
@@ -331,6 +373,9 @@
                 }
             }, 350);
         } catch (error) {
+            // Failed polling must not strand a private quarantine job and consume
+            // one of the user's pending-analysis slots indefinitely.
+            cancelPendingJobs(state);
             activeForms.delete(form);
             activeStateValues.delete(state);
             if (error && error.name === 'AbortError') return;

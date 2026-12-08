@@ -182,6 +182,33 @@ final class VirusTotal
      *
      * @return array<string, mixed>
      */
+    /**
+     * Check local completed-result caches without making a VirusTotal request.
+     * The asynchronous controller uses this before reserving a pending-job slot.
+     */
+    public static function hasCachedScan(string $file, bool $submitUnknown = false): bool
+    {
+        $apiKey = Config::getVirusTotalApiKey();
+        if ($apiKey === '' || !is_file($file) || !is_readable($file)) {
+            return false;
+        }
+
+        $sha256 = hash_file('sha256', $file);
+        if (!is_string($sha256) || preg_match('/^[a-f0-9]{64}$/D', $sha256) !== 1) {
+            return false;
+        }
+        if (self::readApprovedScan($sha256, $apiKey) !== null) {
+            return true;
+        }
+
+        $fileSize = filesize($file);
+        $canSubmitUnknown = $submitUnknown
+            && is_int($fileSize)
+            && $fileSize >= 0
+            && $fileSize <= self::MAX_UPLOAD_BYTES;
+        return !$canSubmitUnknown && self::readNotFoundScan($sha256, $apiKey) !== null;
+    }
+
     public static function getApprovedScan(string $file): array
     {
         $result = [

@@ -19,6 +19,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final class VirusTotalScanController extends AbstractController
 {
     private const JOB_TTL = 86400;
+    private const JOB_IDLE_TTL = 1800;
     private const MAX_PENDING_JOBS_PER_USER = 5;
 
     #[Route('/ajax/Scan/Start', name: 'securescan_scan_start', methods: ['POST'])]
@@ -57,24 +58,31 @@ final class VirusTotalScanController extends AbstractController
         if (!is_string($sha256) || preg_match('/^[a-f0-9]{64}$/D', $sha256) !== 1) {
             return $this->json(['status' => 'error', 'message' => __s('The staged upload could not be fingerprinted safely.', 'securescan')], 400);
         }
-        // Reserve capacity before contacting VirusTotal. Matching pending work
-        // is reused first, and simultaneous requests cannot exceed the user cap.
-        $slot = self::reservePendingJobSlot($userId, $sha256, $filename, $source);
-        if ($slot === null) {
-            return $this->json(['status' => 'error', 'message' => __s('You already have the maximum number of pending VirusTotal analyses. Wait for one to finish before adding another file.', 'securescan')], 429);
+        $submitUnknown = !empty($config['securescan_virustotal_auto_upload']);
+        $reservationToken = '';
+
+        // Completed cached verdicts do not create a pending analysis and must
+        // remain available even when this user has reached the pending-job cap.
+        if (!VirusTotal::hasCachedScan($file, $submitUnknown)) {
+            // Reserve capacity before any possible VirusTotal submission.
+            // Matching pending work is reused before counting toward the cap.
+            $slot = self::reservePendingJobSlot($userId, $sha256, $filename, $source);
+            if ($slot === null) {
+                return $this->json(['status' => 'error', 'message' => __s('You already have the maximum number of pending VirusTotal analyses. Wait for one to finish before adding another file.', 'securescan')], 429);
+            }
+            if (isset($slot['existing_token'])) {
+                return $this->json([
+                    'status' => 'pending',
+                    'evidence' => 'existing_pending_job_reused',
+                    'sha256' => $sha256,
+                    'analysis_url' => VirusTotal::getFileReportUrl($sha256) ?? '',
+                    'report_url' => VirusTotal::getFileReportUrl($sha256) ?? '',
+                    'token' => (string) $slot['existing_token'],
+                    'retry_after' => 2,
+                ]);
+            }
+            $reservationToken = (string) ($slot['reservation_token'] ?? '');
         }
-        if (isset($slot['existing_token'])) {
-            return $this->json([
-                'status' => 'pending',
-                'evidence' => 'existing_pending_job_reused',
-                'sha256' => $sha256,
-                'analysis_url' => VirusTotal::getFileReportUrl($sha256) ?? '',
-                'report_url' => VirusTotal::getFileReportUrl($sha256) ?? '',
-                'token' => (string) $slot['existing_token'],
-                'retry_after' => 2,
-            ]);
-        }
-        $reservationToken = (string) ($slot['reservation_token'] ?? '');
 
         // Persist/release the PHP session before any outbound VirusTotal request.
         // PHP's default file-session handler locks the session until the request
@@ -83,7 +91,7 @@ final class VirusTotalScanController extends AbstractController
 
         try {
             // This method hashes and submits if needed, but never waits for VT.
-            $result = VirusTotal::scanFile($file, !empty($config['securescan_virustotal_auto_upload']));
+            $result = VirusTotal::scanFile($file, $submitUnknown);
         } catch (\Throwable $e) {
             \Toolbox::logDebug($e);
             $result = ['status' => 'unavailable', 'evidence' => 'preflight_exception', 'sha256' => '', 'report_url' => null];
@@ -120,9 +128,9 @@ final class VirusTotalScanController extends AbstractController
                 'performance' => $response['timings'],
                 'poll_count' => 0,
                 'analysis_poll_ms_total' => 0,
-            ], $file);
-            self::releasePendingJobSlot($reservationToken);
+            ], $file, $reservationToken);
             if ($token === null) {
+                self::releasePendingJobSlot($reservationToken);
                 return $this->json(['status' => 'error', 'message' => __s('SecureScan could not save the pending analysis reference. The file was not stored.', 'securescan')], 500);
             }
             $quarantineCopyMs = max(0, (int) round((microtime(true) - $jobCopyStarted) * 1000));
@@ -193,6 +201,13 @@ final class VirusTotalScanController extends AbstractController
             return $this->json(['status' => 'error', 'message' => __s('The pending analysis has expired. Re-select the file to start again.', 'securescan')], 404);
         }
 
+        // Refresh activity before external I/O so a legitimate long analysis is
+        // not reclaimed while its browser is actively polling.
+        $job['last_activity_at'] = time();
+        if (!self::writeJob($token, $job)) {
+            return $this->json(['status' => 'error', 'message' => __s('SecureScan could not save the completed scan result. Retry the status check; the file has not been stored.', 'securescan')], 500);
+        }
+
         // Authentication, permission and job ownership have been checked. Release
         // PHP's session lock before file hashing and the external API call so other
         // GLPI tabs can continue using the same logged-in session.
@@ -225,17 +240,24 @@ final class VirusTotalScanController extends AbstractController
         if (is_array($savedResult) && in_array($savedResult['status'] ?? '', ['clean', 'infected', 'suspicious', 'unavailable'], true)) {
             $result = $savedResult;
         } else {
-            try {
-                // Exactly one GET /analyses/{id} per request; no sleep/wait loop.
-                $result = VirusTotal::pollAnalysis((string) $job['sha256'], (string) $job['analysis_id']);
-            } catch (\Throwable $e) {
-                \Toolbox::logDebug($e);
-                $result = [
-                    'status' => 'pending',
-                    'evidence' => 'analysis_poll_exception',
-                    'sha256' => (string) $job['sha256'],
-                    'retry_after' => 15,
-                ];
+            // A different tab or user may already have completed this same hash.
+            // Reuse that terminal cache before polling a remote analysis again.
+            $cachedResult = VirusTotal::getApprovedScan($file);
+            if (in_array($cachedResult['status'] ?? '', ['clean', 'infected', 'suspicious'], true)) {
+                $result = $cachedResult;
+            } else {
+                try {
+                    // Exactly one GET /analyses/{id} per request; no sleep/wait loop.
+                    $result = VirusTotal::pollAnalysis((string) $job['sha256'], (string) $job['analysis_id']);
+                } catch (\Throwable $e) {
+                    \Toolbox::logDebug($e);
+                    $result = [
+                        'status' => 'pending',
+                        'evidence' => 'analysis_poll_exception',
+                        'sha256' => (string) $job['sha256'],
+                        'retry_after' => 15,
+                    ];
+                }
             }
         }
 
@@ -353,6 +375,21 @@ final class VirusTotalScanController extends AbstractController
         self::deleteJob($token);
 
         return $this->json($response);
+    }
+
+
+    #[Route('/ajax/Scan/Cancel/{token}', name: 'securescan_scan_cancel', methods: ['POST'])]
+    public function cancel(string $token): JsonResponse
+    {
+        if (!$this->canUsePreflight()) {
+            return $this->json(['status' => 'error', 'message' => __s('You do not have permission to check this analysis.', 'securescan')], 403);
+        }
+
+        if (!self::deleteJobForUser($token, (int) \Session::getLoginUserID())) {
+            return $this->json(['status' => 'error', 'message' => __s('The pending analysis has expired. Re-select the file to start again.', 'securescan')], 404);
+        }
+
+        return $this->json(['status' => 'cancelled']);
     }
 
     private function canUsePreflight(): bool
@@ -492,6 +529,7 @@ final class VirusTotalScanController extends AbstractController
         }
         try {
             self::cleanupExpiredJobs($directory);
+            self::cleanupAbandonedJobsForUser($directory, $userId);
             foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $path) {
                 if (is_link($path) || !is_file($path)) {
                     continue;
@@ -508,21 +546,7 @@ final class VirusTotalScanController extends AbstractController
                     return ['existing_token' => $token];
                 }
             }
-            $activeReservations = 0;
-            foreach (glob($directory . DIRECTORY_SEPARATOR . '.reservation-*.json') ?: [] as $path) {
-                if (is_link($path) || !is_file($path)) {
-                    continue;
-                }
-                $reservation = json_decode((string) @file_get_contents($path), true);
-                $created = is_array($reservation) ? (int) ($reservation['created_at'] ?? 0) : 0;
-                if (!is_array($reservation) || $created <= 0 || time() - $created > 300) {
-                    @unlink($path);
-                    continue;
-                }
-                if ((int) ($reservation['user_id'] ?? -1) === $userId) {
-                    $activeReservations++;
-                }
-            }
+            $activeReservations = self::countActiveReservationsForUser($directory, $userId);
             if (self::countActiveJobsForUser($directory, $userId) + $activeReservations >= self::MAX_PENDING_JOBS_PER_USER) {
                 return null;
             }
@@ -560,13 +584,31 @@ final class VirusTotalScanController extends AbstractController
         if ($directory === null) {
             return;
         }
-        $path = $directory . DIRECTORY_SEPARATOR . '.reservation-' . $token . '.json';
-        if (!is_link($path) && is_file($path)) {
-            @unlink($path);
+        $lockPath = $directory . DIRECTORY_SEPARATOR . '.jobs.lock';
+        if (is_link($lockPath)) {
+            return;
+        }
+        $lock = @fopen($lockPath, 'c');
+        if ($lock === false || is_link($lockPath)) {
+            if (is_resource($lock)) {
+                fclose($lock);
+            }
+            return;
+        }
+        @chmod($lockPath, 0600);
+        if (!flock($lock, LOCK_EX)) {
+            fclose($lock);
+            return;
+        }
+        try {
+            self::removePendingJobSlotLocked($directory, $token);
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
     }
 
-    private static function createJob(array $job, string $sourceFile): ?string
+    private static function createJob(array $job, string $sourceFile, string $reservationToken = ''): ?string
     {
         $directory = self::jobsDirectory(true);
         if ($directory === null || !is_file($sourceFile) || !is_readable($sourceFile)) {
@@ -593,7 +635,11 @@ final class VirusTotalScanController extends AbstractController
         }
 
         try {
+            if ($reservationToken !== '' && !self::hasPendingJobSlotReservation($directory, $reservationToken, $job)) {
+                return null;
+            }
             self::cleanupExpiredJobs($directory);
+            self::cleanupAbandonedJobsForUser($directory, (int) ($job['user_id'] ?? 0));
             foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $existingPath) {
                 if (is_link($existingPath) || !is_file($existingPath)) {
                     continue;
@@ -614,12 +660,15 @@ final class VirusTotalScanController extends AbstractController
                 if ($sameJob && $existingFile !== null) {
                     $existingHash = hash_file('sha256', $existingFile);
                     if (is_string($existingHash) && hash_equals((string) $job['sha256'], $existingHash)) {
+                        self::removePendingJobSlotLocked($directory, $reservationToken);
                         return $existingToken;
                     }
                 }
             }
 
-            if (self::countActiveJobsForUser($directory, (int) ($job['user_id'] ?? 0)) >= self::MAX_PENDING_JOBS_PER_USER) {
+            $userId = (int) ($job['user_id'] ?? 0);
+            $otherReservations = self::countActiveReservationsForUser($directory, $userId, $reservationToken);
+            if (self::countActiveJobsForUser($directory, $userId) + $otherReservations >= self::MAX_PENDING_JOBS_PER_USER) {
                 return null;
             }
 
@@ -641,6 +690,7 @@ final class VirusTotalScanController extends AbstractController
             @chmod($quarantinePath, 0600);
 
             $job['quarantine_file'] = $token . '.bin';
+            $job['last_activity_at'] = max(1, (int) ($job['last_activity_at'] ?? time()));
             $path = $directory . DIRECTORY_SEPARATOR . $token . '.json';
             $temporary = $path . '.tmp';
             try {
@@ -659,12 +709,110 @@ final class VirusTotalScanController extends AbstractController
                 @unlink($quarantinePath);
                 return null;
             }
+            // Publish the job and consume its reservation under one lock. This
+            // keeps concurrent starts from counting both the new job and the
+            // reservation that admitted it.
+            self::removePendingJobSlotLocked($directory, $reservationToken);
             return $token;
         } catch (\Throwable) {
             return null;
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
+        }
+    }
+
+    private static function hasPendingJobSlotReservation(string $directory, string $token, array $job): bool
+    {
+        if (preg_match('/^[a-f0-9]{48}$/D', $token) !== 1) {
+            return false;
+        }
+        $path = $directory . DIRECTORY_SEPARATOR . '.reservation-' . $token . '.json';
+        if (is_link($path) || !is_file($path)) {
+            return false;
+        }
+        $reservation = json_decode((string) @file_get_contents($path), true);
+        $created = is_array($reservation) ? (int) ($reservation['created_at'] ?? 0) : 0;
+        return is_array($reservation)
+            && $created > 0
+            && time() - $created <= 300
+            && (int) ($reservation['user_id'] ?? -1) === (int) ($job['user_id'] ?? 0)
+            && hash_equals((string) ($reservation['sha256'] ?? ''), (string) ($job['sha256'] ?? ''))
+            && (string) ($reservation['filename'] ?? '') === (string) ($job['filename'] ?? '')
+            && (string) ($reservation['source'] ?? '') === (string) ($job['source'] ?? '');
+    }
+
+    /** Remove a reservation while the shared jobs lock is already held. */
+    private static function removePendingJobSlotLocked(string $directory, string $token): void
+    {
+        if (preg_match('/^[a-f0-9]{48}$/D', $token) !== 1) {
+            return;
+        }
+        $path = $directory . DIRECTORY_SEPARATOR . '.reservation-' . $token . '.json';
+        if (!is_link($path) && is_file($path)) {
+            @unlink($path);
+        }
+    }
+
+    private static function countActiveReservationsForUser(string $directory, int $userId, string $excludeToken = ''): int
+    {
+        $count = 0;
+        $now = time();
+        foreach (glob($directory . DIRECTORY_SEPARATOR . '.reservation-*.json') ?: [] as $path) {
+            if (is_link($path) || !is_file($path)) {
+                continue;
+            }
+            $token = substr(basename($path), strlen('.reservation-'), -strlen('.json'));
+            $reservation = json_decode((string) @file_get_contents($path), true);
+            $created = is_array($reservation) ? (int) ($reservation['created_at'] ?? 0) : 0;
+            if (!is_array($reservation) || $created <= 0 || $now - $created > 300) {
+                @unlink($path);
+                continue;
+            }
+            if ($token !== $excludeToken && (int) ($reservation['user_id'] ?? -1) === $userId) {
+                $count++;
+            }
+        }
+        return $count;
+    }
+
+    /**
+     * Reclaim analyses whose browser has stopped polling. Active requests refresh
+     * last_activity_at; completed remote verdicts are retained for local restore
+     * but do not consume a pending-analysis slot.
+     */
+    private static function cleanupAbandonedJobsForUser(string $directory, int $userId): void
+    {
+        $now = time();
+        foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $path) {
+            if (is_link($path) || !is_file($path)) {
+                continue;
+            }
+            $job = json_decode((string) @file_get_contents($path), true);
+            if (!is_array($job) || (int) ($job['user_id'] ?? -1) !== $userId) {
+                continue;
+            }
+            $completedStatus = (string) ($job['completed_result']['status'] ?? '');
+            if (in_array($completedStatus, ['clean', 'infected', 'suspicious', 'unavailable'], true)) {
+                continue;
+            }
+            $lastActivity = (int) ($job['last_activity_at'] ?? $job['created_at'] ?? 0);
+            if ($lastActivity > 0 && $now - $lastActivity > self::JOB_IDLE_TTL) {
+                self::deleteJobFilesLocked($directory, basename($path, '.json'));
+            }
+        }
+    }
+
+    private static function deleteJobFilesLocked(string $directory, string $token): void
+    {
+        if (preg_match('/^[a-f0-9]{48}$/D', $token) !== 1) {
+            return;
+        }
+        foreach ([$token . '.json', $token . '.bin'] as $filename) {
+            $path = $directory . DIRECTORY_SEPARATOR . $filename;
+            if (!is_link($path) && is_file($path)) {
+                @unlink($path);
+            }
         }
     }
 
@@ -685,8 +833,17 @@ final class VirusTotalScanController extends AbstractController
             ) {
                 continue;
             }
+            $completedStatus = (string) ($job['completed_result']['status'] ?? '');
+            if (in_array($completedStatus, ['clean', 'infected', 'suspicious', 'unavailable'], true)) {
+                continue;
+            }
+            $lastActivity = (int) ($job['last_activity_at'] ?? $job['created_at']);
+            if ($lastActivity <= 0 || $now - $lastActivity > self::JOB_IDLE_TTL) {
+                continue;
+            }
             $token = basename($path, '.json');
-            if (self::resolveJobFile($token) !== null) {
+            $jobFile = self::resolveJobFile($token);
+            if ($jobFile !== null && !VirusTotal::hasCachedScan($jobFile, true)) {
                 $count++;
             }
         }
@@ -896,20 +1053,49 @@ final class VirusTotalScanController extends AbstractController
         return $job;
     }
 
-    private static function deleteJob(string $token): void
+    private static function deleteJob(string $token): bool
     {
         if (preg_match('/^[a-f0-9]{48}$/D', $token) !== 1) {
-            return;
+            return false;
         }
         $directory = self::jobsDirectory();
         if ($directory === null) {
-            return;
+            return false;
         }
-        foreach ([$token . '.json', $token . '.bin'] as $filename) {
-            $path = $directory . DIRECTORY_SEPARATOR . $filename;
-            if (!is_link($path) && is_file($path)) {
-                @unlink($path);
+        $lockPath = $directory . DIRECTORY_SEPARATOR . '.jobs.lock';
+        if (is_link($lockPath)) {
+            return false;
+        }
+        $lock = @fopen($lockPath, 'c');
+        if ($lock === false || is_link($lockPath)) {
+            if (is_resource($lock)) {
+                fclose($lock);
             }
+            return false;
         }
+        @chmod($lockPath, 0600);
+        if (!flock($lock, LOCK_EX)) {
+            fclose($lock);
+            return false;
+        }
+        try {
+            self::deleteJobFilesLocked($directory, $token);
+            return true;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    private static function deleteJobForUser(string $token, int $userId): bool
+    {
+        if ($userId <= 0) {
+            return false;
+        }
+        $job = self::readJob($token);
+        if ($job === null || (int) ($job['user_id'] ?? 0) !== $userId) {
+            return false;
+        }
+        return self::deleteJob($token);
     }
 }
