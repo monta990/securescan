@@ -77,7 +77,7 @@ final class VirusTotalRequestLimiter
 
             $minuteRequests = array_values(array_filter(
                 $state['requests'],
-                static fn (array $entry): bool => $entry['time'] > ($now - 60)
+                static fn(array $entry): bool => $entry['time'] > ($now - 60)
             ));
             if (count($minuteRequests) >= $globalPerMinute) {
                 return [
@@ -89,7 +89,7 @@ final class VirusTotalRequestLimiter
 
             $userMinuteRequests = array_values(array_filter(
                 $minuteRequests,
-                static fn (array $entry): bool => $entry['user_id'] === $userId
+                static fn(array $entry): bool => $entry['user_id'] === $userId
             ));
             if (count($userMinuteRequests) >= $userPerMinute) {
                 return [
@@ -101,7 +101,7 @@ final class VirusTotalRequestLimiter
 
             $dailyRequests = array_values(array_filter(
                 $state['requests'],
-                static fn (array $entry): bool => $entry['quota'] && $entry['time'] > ($now - 86400)
+                static fn(array $entry): bool => $entry['quota'] && $entry['time'] > ($now - 86400)
             ));
             if ($consumeDailyQuota && count($dailyRequests) >= $globalPerDay) {
                 return [
@@ -113,7 +113,7 @@ final class VirusTotalRequestLimiter
 
             $userDailyRequests = array_values(array_filter(
                 $dailyRequests,
-                static fn (array $entry): bool => $entry['user_id'] === $userId
+                static fn(array $entry): bool => $entry['user_id'] === $userId
             ));
             if ($consumeDailyQuota && count($userDailyRequests) >= $userPerDay) {
                 return [
@@ -190,13 +190,13 @@ final class VirusTotalRequestLimiter
         if ($directory === '' || str_contains($directory, "\0") || is_link($directory)) {
             return null;
         }
-        if (!is_dir($directory) && !@mkdir($directory, 0700, true) && !is_dir($directory)) {
+        if (!is_dir($directory) && !@mkdir($directory, 0o700, true) && !is_dir($directory)) {
             return null;
         }
         if (is_link($directory)) {
             return null;
         }
-        @chmod($directory, 0700);
+        @chmod($directory, 0o700);
         $canonicalDirectory = realpath($directory);
         if (!is_string($canonicalDirectory)) {
             return null;
@@ -220,7 +220,7 @@ final class VirusTotalRequestLimiter
             }
             return false;
         }
-        @chmod($lockPath, 0600);
+        @chmod($lockPath, 0o600);
         if (!flock($handle, LOCK_EX)) {
             fclose($handle);
             return false;
@@ -340,7 +340,7 @@ final class VirusTotalRequestLimiter
             if ($handle === false) {
                 return false;
             }
-            @chmod($temporary, 0600);
+            @chmod($temporary, 0o600);
             $offset = 0;
             $length = strlen($json);
             while ($offset < $length) {
@@ -376,7 +376,7 @@ final class VirusTotalRequestLimiter
                 @unlink($temporary);
                 return false;
             }
-            @chmod($path, 0600);
+            @chmod($path, 0o600);
             return true;
         } catch (\Throwable) {
             if (isset($temporary) && is_file($temporary)) {
