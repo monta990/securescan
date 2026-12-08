@@ -285,11 +285,11 @@ final class VirusTotal
                 return self::withReportUrl(array_merge(self::baseResult($sha256, 'pending', 'analysis_invalid_json'), [
                     'analysis_id' => $analysisId,
                     'timings' => [
-                        'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
-                        'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
-                        'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
-                        'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-                ],
+                    'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
+                    'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
+                    'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
+                    'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
+                    ],
                 ]));
             }
 
@@ -325,11 +325,11 @@ final class VirusTotal
                     'analysis_id' => $analysisId,
                     'retry_after' => self::ANALYSIS_POLL_MIN_INTERVAL_SECONDS,
                     'timings' => [
-                        'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
-                        'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
-                        'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
-                        'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
-                ],
+                    'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
+                    'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
+                    'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
+                    'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
+                    ],
                 ]));
             }
         }
@@ -346,10 +346,10 @@ final class VirusTotal
                 'analysis_id' => $analysisId,
                 'retry_after' => $retryAfter,
                 'timings' => [
-                        'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
-                        'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
-                        'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
-                        'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
+                    'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
+                    'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
+                    'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
+                    'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
                 ],
             ]));
         }
@@ -357,10 +357,10 @@ final class VirusTotal
         return self::withReportUrl(array_merge(self::baseResult($sha256, 'unavailable', $evidence, $httpStatus), [
             'analysis_id' => $analysisId,
             'timings' => [
-                        'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
-                        'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
-                        'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
-                        'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
+                    'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
+                    'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
+                    'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
+                    'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
                 ],
         ]));
     }
