@@ -321,7 +321,7 @@ final class VirusTotalScanController extends AbstractController
             return $this->json(['status' => 'error', 'message' => __s('SecureScan could not save the completed scan result. Retry the status check; the file has not been stored.', 'securescan')], 500);
         }
         VirusTotal::completePendingAnalysis((string) ($job['sha256'] ?? ''));
-        $jobPerformance['analysis_poll_ms_total'] = max(0, (int) ($job['analysis_poll_ms_total'] ?? 0));
+        $jobPerformance['analysis_poll_ms_total'] = max(0, (int) ($job['analysis_poll_ms_total']));
         $jobPerformance['analysis_poll_ms'] = max(0, (int) $result['timings']['analysis_poll_ms']);
         foreach (['analysis_connect_ms', 'analysis_tls_ms', 'analysis_first_byte_ms'] as $timingKey) {
             if (isset($result['timings'][$timingKey])) {
