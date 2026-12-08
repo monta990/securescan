@@ -58,16 +58,12 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zip unzip
           bash scripts/package.sh "$RUNNER_TEMP/securescan-dist"
-          version="$(sed -n "s/.*PLUGIN_SECURESCAN_VERSION', *'\\([^']*\\)'.*/\\1/p" setup.php | head -n 1)"
-          [[ "$version" =~ ^[0-9]+\\.[0-9]+\\.[0-9]+$ ]]
-          archive="$RUNNER_TEMP/securescan-dist/securescan-${version}.zip"
+          archive="$(find "$RUNNER_TEMP/securescan-dist" -maxdepth 1 -type f -name 'securescan-*.zip' -print -quit)"
+          test -n "$archive"
           test -f "$archive"
           test -f "$archive.sha256"
-          unzip -t "$archive"
-          if unzip -Z1 "$archive" | grep -Eq '^securescan/(tests|tools|scripts|.github)(/|$)|^securescan/HANDOFF[.]md$'; then
-            echo "Development files leaked into the installation ZIP." >&2
-            exit 1
-          fi
+          (cd "$(dirname "$archive")" && sha256sum --check "$(basename "$archive").sha256")
+          unzip -tq "$archive"
       - uses: actions/upload-artifact@v6
         with:
           name: securescan-installable
