@@ -19,14 +19,9 @@ echo "PHP syntax checks passed on PHP $ACTUAL_PHP"
 
 python3 tools/compile_locales.py
 python3 tools/validate-plugin-xml.py
-php tests/VirusTotalRequestLimiterTest.php
-php tests/UninstallCleanupTest.php
-php tests/AsyncPreflightSecurityTest.php
-php tests/VirusTotalNegativeCacheTest.php
-php tests/PendingJobsPerUserTest.php
-php tests/ReleaseMetadataTest.php
-php tests/PSR4Test.php
-php tests/SourceSecurityTest.php
+while IFS= read -r -d '' test_file; do
+    php "$test_file"
+done < <(find tests -maxdepth 1 -type f -name '*Test.php' -print0 | sort -z)
 
 node --check public/js/securescan-wait.js
 echo "JavaScript syntax checks passed"

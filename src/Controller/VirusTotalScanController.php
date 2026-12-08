@@ -36,6 +36,14 @@ final class VirusTotalScanController extends AbstractController
 
         $filename = $request->request->getString('filename');
         $source = $request->request->getString('source', 'tmp');
+        if (!in_array($source, ['tmp', 'upload'], true)) {
+            return $this->json(['status' => 'error', 'message' => __s('The staged upload could not be found. Re-select the file and try again.', 'securescan')], 400);
+        }
+        // GLPI_UPLOAD_DIR is shared by all users. Require Document creation
+        // rights and, when supplied, update rights on the form's target item.
+        if ($source === 'upload' && !self::canUseServerUpload($request)) {
+            return $this->json(['status' => 'error', 'message' => __s('You do not have permission to scan document uploads.', 'securescan')], 403);
+        }
         $file = self::resolveStagedFile($source, $filename);
         if ($file === null) {
             // A staging failure occurs before VirusTotal is called, so record it
@@ -45,6 +53,29 @@ final class VirusTotalScanController extends AbstractController
         }
 
         $userId = (int) \Session::getLoginUserID();
+        $sha256 = hash_file('sha256', $file);
+        if (!is_string($sha256) || preg_match('/^[a-f0-9]{64}$/D', $sha256) !== 1) {
+            return $this->json(['status' => 'error', 'message' => __s('The staged upload could not be fingerprinted safely.', 'securescan')], 400);
+        }
+        // Reserve capacity before contacting VirusTotal. Matching pending work
+        // is reused first, and simultaneous requests cannot exceed the user cap.
+        $slot = self::reservePendingJobSlot($userId, $sha256, $filename, $source);
+        if ($slot === null) {
+            return $this->json(['status' => 'error', 'message' => __s('You already have the maximum number of pending VirusTotal analyses. Wait for one to finish before adding another file.', 'securescan')], 429);
+        }
+        if (isset($slot['existing_token'])) {
+            return $this->json([
+                'status' => 'pending',
+                'evidence' => 'existing_pending_job_reused',
+                'sha256' => $sha256,
+                'analysis_url' => VirusTotal::getFileReportUrl($sha256) ?? '',
+                'report_url' => VirusTotal::getFileReportUrl($sha256) ?? '',
+                'token' => (string) $slot['existing_token'],
+                'retry_after' => 2,
+            ]);
+        }
+        $reservationToken = (string) ($slot['reservation_token'] ?? '');
+
         // Persist/release the PHP session before any outbound VirusTotal request.
         // PHP's default file-session handler locks the session until the request
         // finishes; without closing it, polling would block other GLPI tabs.
@@ -74,6 +105,7 @@ final class VirusTotalScanController extends AbstractController
         if ($status === 'pending') {
             $analysisId = $result['analysis_id'] ?? null;
             if (!is_string($analysisId) || $response['sha256'] === '') {
+                self::releasePendingJobSlot($reservationToken);
                 return $this->json(['status' => 'error', 'message' => __s('VirusTotal did not return a valid analysis reference.', 'securescan')], 502);
             }
 
@@ -89,6 +121,7 @@ final class VirusTotalScanController extends AbstractController
                 'poll_count' => 0,
                 'analysis_poll_ms_total' => 0,
             ], $file);
+            self::releasePendingJobSlot($reservationToken);
             if ($token === null) {
                 return $this->json(['status' => 'error', 'message' => __s('SecureScan could not save the pending analysis reference. The file was not stored.', 'securescan')], 500);
             }
@@ -116,6 +149,8 @@ final class VirusTotalScanController extends AbstractController
             );
             return $this->json($response);
         }
+
+        self::releasePendingJobSlot($reservationToken);
 
         if (in_array($status, ['infected', 'suspicious', 'unavailable', 'not_found'], true)) {
             Audit::record('document_preflight', [
@@ -332,6 +367,29 @@ final class VirusTotalScanController extends AbstractController
         return (int) \Session::getLoginUserID() > 0;
     }
 
+    private static function canUseServerUpload(Request $request): bool
+    {
+        if (!\Session::haveRight('document', CREATE)) {
+            return false;
+        }
+        $itemtype = $request->request->getString('target_itemtype');
+        $itemsId = $request->request->getInt('target_items_id');
+        if ($itemtype === '' && $itemsId === 0) {
+            return true;
+        }
+        if ($itemtype === '' || $itemsId <= 0 || !class_exists($itemtype)
+            || !is_subclass_of($itemtype, \CommonDBTM::class)
+        ) {
+            return false;
+        }
+        try {
+            $item = new $itemtype();
+            return $item->can($itemsId, UPDATE);
+        } catch (\Throwable) {
+            return false;
+        }
+    }
+
     private function json(array $data, int $status = 200): JsonResponse
     {
         $response = new JsonResponse($data, $status);
@@ -408,6 +466,104 @@ final class VirusTotalScanController extends AbstractController
             && $filename !== '..'
             && strlen($filename) <= 255
             && preg_match('/[<>:"\/\\\\|?*\x00-\x1F\x7F]/', $filename) !== 1;
+    }
+
+    private static function reservePendingJobSlot(int $userId, string $sha256, string $filename, string $source): ?array
+    {
+        $directory = self::jobsDirectory(true);
+        if ($directory === null) {
+            return null;
+        }
+        $lockPath = $directory . DIRECTORY_SEPARATOR . '.jobs.lock';
+        if (is_link($lockPath)) {
+            return null;
+        }
+        $lock = @fopen($lockPath, 'c');
+        if ($lock === false || is_link($lockPath)) {
+            if (is_resource($lock)) {
+                fclose($lock);
+            }
+            return null;
+        }
+        @chmod($lockPath, 0600);
+        if (!flock($lock, LOCK_EX)) {
+            fclose($lock);
+            return null;
+        }
+        try {
+            self::cleanupExpiredJobs($directory);
+            foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $path) {
+                if (is_link($path) || !is_file($path)) {
+                    continue;
+                }
+                $job = json_decode((string) @file_get_contents($path), true);
+                $token = basename($path, '.json');
+                if (is_array($job)
+                    && (int) ($job['user_id'] ?? -1) === $userId
+                    && hash_equals((string) ($job['sha256'] ?? ''), $sha256)
+                    && (string) ($job['filename'] ?? '') === $filename
+                    && (string) ($job['source'] ?? '') === $source
+                    && self::resolveJobFile($token) !== null
+                ) {
+                    return ['existing_token' => $token];
+                }
+            }
+            $activeReservations = 0;
+            foreach (glob($directory . DIRECTORY_SEPARATOR . '.reservation-*.json') ?: [] as $path) {
+                if (is_link($path) || !is_file($path)) {
+                    continue;
+                }
+                $reservation = json_decode((string) @file_get_contents($path), true);
+                $created = is_array($reservation) ? (int) ($reservation['created_at'] ?? 0) : 0;
+                if (!is_array($reservation) || $created <= 0 || time() - $created > 300) {
+                    @unlink($path);
+                    continue;
+                }
+                if ((int) ($reservation['user_id'] ?? -1) === $userId) {
+                    $activeReservations++;
+                }
+            }
+            if (self::countActiveJobsForUser($directory, $userId) + $activeReservations >= self::MAX_PENDING_JOBS_PER_USER) {
+                return null;
+            }
+            $token = bin2hex(random_bytes(24));
+            $path = $directory . DIRECTORY_SEPARATOR . '.reservation-' . $token . '.json';
+            $temporary = $path . '.tmp';
+            $json = json_encode([
+                'user_id' => $userId,
+                'sha256' => $sha256,
+                'filename' => $filename,
+                'source' => $source,
+                'created_at' => time(),
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            if (@file_put_contents($temporary, $json, LOCK_EX) !== strlen($json) || !@rename($temporary, $path)) {
+                @unlink($temporary);
+                @unlink($path);
+                return null;
+            }
+            @chmod($path, 0600);
+            return ['reservation_token' => $token];
+        } catch (\Throwable) {
+            return null;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        }
+    }
+
+    private static function releasePendingJobSlot(string $token): void
+    {
+        if (preg_match('/^[a-f0-9]{48}$/D', $token) !== 1) {
+            return;
+        }
+        $directory = self::jobsDirectory();
+        if ($directory === null) {
+            return;
+        }
+        $path = $directory . DIRECTORY_SEPARATOR . '.reservation-' . $token . '.json';
+        if (!is_link($path) && is_file($path)) {
+            @unlink($path);
+        }
     }
 
     private static function createJob(array $job, string $sourceFile): ?string
@@ -572,13 +728,31 @@ final class VirusTotalScanController extends AbstractController
             return false;
         }
         $path = $directory . DIRECTORY_SEPARATOR . $token . '.json';
-        if (is_link($path) || !is_file($path)) {
+        $lockPath = $directory . DIRECTORY_SEPARATOR . '.jobs.lock';
+        if (is_link($path) || !is_file($path) || is_link($lockPath)) {
+            return false;
+        }
+        $lock = @fopen($lockPath, 'c');
+        if ($lock === false || is_link($lockPath)) {
+            if (is_resource($lock)) {
+                fclose($lock);
+            }
+            return false;
+        }
+        @chmod($lockPath, 0600);
+        if (!flock($lock, LOCK_EX)) {
+            fclose($lock);
             return false;
         }
         try {
+            // Admission counting and all metadata changes share this stable lock.
+            if (is_link($path) || !is_file($path)) {
+                return false;
+            }
             $temporary = $path . '.' . bin2hex(random_bytes(6)) . '.tmp';
             $json = json_encode($job, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
-            if (@file_put_contents($temporary, $json, LOCK_EX) === false) {
+            if (@file_put_contents($temporary, $json, LOCK_EX) !== strlen($json)) {
+                @unlink($temporary);
                 return false;
             }
             @chmod($temporary, 0600);
@@ -596,6 +770,9 @@ final class VirusTotalScanController extends AbstractController
             return true;
         } catch (\Throwable) {
             return false;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
     }
 
@@ -655,6 +832,8 @@ final class VirusTotalScanController extends AbstractController
         }
 
         $marker = $directory . DIRECTORY_SEPARATOR . '.cleanup-check';
+        // Remember whether this marker existed before fopen('c') creates it.
+        $markerExisted = !is_link($marker) && is_file($marker);
         $handle = @fopen($marker, 'c');
         if ($handle === false) {
             return;
@@ -663,7 +842,7 @@ final class VirusTotalScanController extends AbstractController
         if (flock($handle, LOCK_EX)) {
             clearstatcache(true, $marker);
             $modified = @filemtime($marker);
-            if (!is_int($modified) || $modified <= 0 || time() - $modified >= 3600) {
+            if (!$markerExisted || !is_int($modified) || $modified <= 0 || time() - $modified >= 3600) {
                 self::cleanupExpiredJobs($directory);
                 @touch($marker);
             }
@@ -679,14 +858,16 @@ final class VirusTotalScanController extends AbstractController
             glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [],
             glob($directory . DIRECTORY_SEPARATOR . '*.bin') ?: [],
             glob($directory . DIRECTORY_SEPARATOR . '*.tmp') ?: [],
-            glob($directory . DIRECTORY_SEPARATOR . '*.bak') ?: []
+            glob($directory . DIRECTORY_SEPARATOR . '*.bak') ?: [],
+            glob($directory . DIRECTORY_SEPARATOR . '.reservation-*.json') ?: []
         );
         foreach ($paths as $path) {
             if (is_link($path) || !is_file($path)) {
                 continue;
             }
             $modified = @filemtime($path);
-            if (is_int($modified) && $modified > 0 && $now - $modified > self::JOB_TTL) {
+            $ttl = str_starts_with(basename($path), '.reservation-') ? 300 : self::JOB_TTL;
+            if (is_int($modified) && $modified > 0 && $now - $modified > $ttl) {
                 @unlink($path);
             }
         }

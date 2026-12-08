@@ -34,13 +34,13 @@ function plugin_init_securescan(): void
 {
     global $PLUGIN_HOOKS;
 
-    // Load the configuration once per authenticated request. Private VirusTotal
-    // job housekeeping is irrelevant when the cloud engine is not selected.
+    // Expire abandoned quarantine files regardless of the active engine.
+    // This is private local housekeeping and does not require VirusTotal to be enabled.
     if (Session::getLoginUserID()) {
+        VirusTotalScanController::cleanupExpiredJobsOnRequest();
         $secureScanConfig = SecureScanConfig::getConfig();
         $selectedEngine = EngineSelector::resolve($secureScanConfig);
         if ($selectedEngine === EngineSelector::VIRUSTOTAL) {
-            VirusTotalScanController::cleanupExpiredJobsOnRequest();
             $PLUGIN_HOOKS[Hooks::ADD_JAVASCRIPT]['securescan'][] = 'js/securescan-wait.js?v=' . PLUGIN_SECURESCAN_VERSION;
             $PLUGIN_HOOKS[Hooks::ADD_CSS]['securescan'][] = 'css/securescan-wait.css';
         }
@@ -101,6 +101,7 @@ function plugin_version_securescan(): array
         'version'      => PLUGIN_SECURESCAN_VERSION,
         'author'       => 'Edwin Elias Alvarez',
         'license'      => 'GPLv3+',
+        'csp_compliant' => true,
         'homepage'     => 'https://github.com/monta990/securescan',
         'requirements' => [
             'glpi' => [

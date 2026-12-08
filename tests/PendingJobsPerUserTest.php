@@ -67,7 +67,24 @@ namespace {
         'analysis_poll_ms_total' => 0,
     ], $otherSource);
 
+    $reserve = new ReflectionMethod(VirusTotalScanController::class, 'reservePendingJobSlot');
+    $reserve->setAccessible(true);
+    $release = new ReflectionMethod(VirusTotalScanController::class, 'releasePendingJobSlot');
+    $release->setAccessible(true);
+    $reservations = [];
+    for ($index = 0; $index < 5; $index++) {
+        $reservations[] = $reserve->invoke(null, 9, hash('sha256', 'reserved-' . $index), 'reserved-' . $index . '.tmp', 'tmp');
+    }
+    $sixthReservation = $reserve->invoke(null, 9, hash('sha256', 'reserved-sixth'), 'reserved-sixth.tmp', 'tmp');
+    foreach ($reservations as $reservation) {
+        if (is_array($reservation) && isset($reservation['reservation_token'])) {
+            $release->invoke(null, $reservation['reservation_token']);
+        }
+    }
+
     $checks = [
+        'first five in-flight reservations are accepted for one user' => count(array_filter($reservations, 'is_array')) === 5,
+        'sixth in-flight reservation is rejected before VirusTotal submission' => $sixthReservation === null,
         'first five pending jobs are accepted for one user' => count(array_filter($tokens, 'is_string')) === 5,
         'sixth concurrent pending job is rejected for the same user' => $sixth === null,
         'another user can still create a pending job' => is_string($otherUser),

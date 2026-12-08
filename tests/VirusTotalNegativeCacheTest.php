@@ -26,9 +26,24 @@ $store->invoke(null, $result, $apiKey);
 $cached = $read->invoke(null, $sha256, $apiKey);
 $otherKey = $read->invoke(null, $sha256, 'different-api-key');
 
+$storeApproved = new ReflectionMethod(VirusTotal::class, 'storeApprovedScan');
+$readApproved = new ReflectionMethod(VirusTotal::class, 'readApprovedScan');
+$approvedA = hash('sha256', 'approved file A');
+$approvedB = hash('sha256', 'approved file B');
+$approvedResultA = ['status' => 'clean', 'sha256' => $approvedA, 'malicious' => 0, 'suspicious' => 0, 'total' => 80];
+$approvedResultB = ['status' => 'clean', 'sha256' => $approvedB, 'malicious' => 0, 'suspicious' => 0, 'total' => 80];
+$storeApproved->invoke(null, $approvedResultA, $apiKey);
+$approvedPathA = $base . '/securescan/virustotal-approved/' . $approvedA . '.json';
+if (is_file($approvedPathA)) {
+    touch($approvedPathA, time() - 600);
+}
+$storeApproved->invoke(null, $approvedResultB, $apiKey);
+$approvedAStillValid = is_file($approvedPathA) && is_array($readApproved->invoke(null, $approvedA, $apiKey));
+
 $checks = [
     'unknown file lookup is cached by hash and API-key fingerprint' => is_array($cached) && ($cached['status'] ?? '') === 'not_found',
     'negative cache is isolated between different VirusTotal API keys' => $otherKey === null,
+    'storing a new approval does not expire another approval before its 15-minute TTL' => $approvedAStillValid,
 ];
 
 $directory = $base . '/securescan/virustotal-not-found';
