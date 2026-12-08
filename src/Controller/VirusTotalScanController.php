@@ -642,6 +642,38 @@ final class VirusTotalScanController extends AbstractController
             self::cleanupExpiredJobs($directory);
             self::cleanupAbandonedJobsForUser($directory, (int) ($job['user_id'] ?? 0));
             $userId = (int) ($job['user_id'] ?? 0);
+
+            // Internal callers without a reservation are idempotent: reuse the
+            // existing private copy for an identical active job. Browser starts
+            // always carry a reservation, preserving one independent token per tab.
+            if ($reservationToken === '') {
+                foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $existingPath) {
+                    if (is_link($existingPath) || !is_file($existingPath)) {
+                        continue;
+                    }
+                    $existingToken = basename($existingPath, '.json');
+                    if (preg_match('/^[a-f0-9]{48}$/D', $existingToken) !== 1) {
+                        continue;
+                    }
+                    $existingJob = json_decode((string) @file_get_contents($existingPath), true);
+                    if (!is_array($existingJob)
+                        || (int) ($existingJob['user_id'] ?? -1) !== $userId
+                        || (string) ($existingJob['sha256'] ?? '') !== (string) ($job['sha256'] ?? '')
+                        || (string) ($existingJob['filename'] ?? '') !== (string) ($job['filename'] ?? '')
+                        || (string) ($existingJob['source'] ?? '') !== (string) ($job['source'] ?? '')
+                        || (string) ($existingJob['analysis_id'] ?? '') !== (string) ($job['analysis_id'] ?? '')
+                        || isset($existingJob['completed_result'])
+                        || (string) ($existingJob['quarantine_file'] ?? '') !== $existingToken . '.bin'
+                    ) {
+                        continue;
+                    }
+                    $existingCopy = $directory . DIRECTORY_SEPARATOR . $existingToken . '.bin';
+                    if (!is_link($existingCopy) && is_file($existingCopy) && is_readable($existingCopy)) {
+                        return $existingToken;
+                    }
+                }
+            }
+
             $otherReservations = self::countActiveReservationsForUser($directory, $userId, $reservationToken);
             if (self::countActiveJobsForUser($directory, $userId) + $otherReservations >= self::MAX_PENDING_JOBS_PER_USER) {
                 return null;
