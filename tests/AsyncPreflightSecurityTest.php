@@ -37,7 +37,7 @@ $cachedEnd = $cachedStart === false ? false : strpos($controller, '// Reserve ca
 $cachedBranch = $cachedStart !== false && $cachedEnd !== false ? substr($controller, $cachedStart, $cachedEnd - $cachedStart) : '';
 $cachedRejectionHandled = str_contains($cachedBranch, "Audit::record('document_preflight'")
     && str_contains($cachedBranch, '@unlink($file)')
-    && str_contains($cachedBranch, "'scan_verdict' => $cachedStatus");
+    && str_contains($cachedBranch, "'scan_verdict' => \$cachedStatus");
 $writeJobStart = is_string($controller) ? strpos($controller, 'private static function writeJob(') : false;
 $writeJobEnd = $writeJobStart === false ? false : strpos($controller, 'private static function restoreStagedFile(', $writeJobStart);
 $writeJobSource = $writeJobStart !== false && $writeJobEnd !== false
@@ -60,6 +60,18 @@ $writeJobLockCoversReplacement = $writeJobLockStart !== false
 
 
 
+$createJobStart = is_string($controller) ? strpos($controller, 'private static function createJob(') : false;
+$createJobEnd = $createJobStart === false ? false : strpos($controller, 'private static function hasPendingJobSlotReservation(', $createJobStart);
+$createJobSource = $createJobStart !== false && $createJobEnd !== false
+    ? substr($controller, $createJobStart, $createJobEnd - $createJobStart)
+    : '';
+$reservationCheckPosition = strpos($createJobSource, "if (\$reservationToken !== '' && !self::hasPendingJobSlotReservation");
+$internalDedupPosition = strpos($createJobSource, "if (\$reservationToken === '')");
+$browserTokenIsolation = $reservationCheckPosition !== false
+    && $internalDedupPosition !== false
+    && $reservationCheckPosition < $internalDedupPosition
+    && str_contains($createJobSource, 'return $existingToken;');
+
 $checks = [
     'preflight Start sends X-Glpi-Csrf-Token header' => is_string($javascript) && str_contains($javascript, "ajaxHeaders['X-Glpi-Csrf-Token'] = csrfToken"),
     'preflight keeps X-Requested-With for GLPI AJAX semantics' => is_string($javascript) && str_contains($javascript, "'X-Requested-With': 'XMLHttpRequest'"),
@@ -67,7 +79,7 @@ $checks = [
     'status route is exactly POST-only and browser polling uses POST on that route' => $statusRouteIsPostOnly && $statusPollingRequestIsPost,
     'preflight requires an authenticated GLPI session' => is_string($controller) && str_contains($controller, 'private function canUsePreflight(): bool') && str_contains($controller, 'return (int) \\Session::getLoginUserID() > 0;'),
     'pending jobs have a per-user cap and idle reclamation' => is_string($controller) && str_contains($controller, 'MAX_PENDING_JOBS_PER_USER = 5') && str_contains($controller, 'JOB_IDLE_TTL = 1800') && str_contains($controller, 'cleanupAbandonedJobsForUser'),
-    'each browser tab receives a distinct pending token' => is_string($controller) && !str_contains($controller, "return ['existing_token' => $token]") && !str_contains($controller, '$existingToken'),
+    'browser reservations are validated before internal-only job deduplication' => $browserTokenIsolation,
     'pending-job admission counts metadata without hashing quarantine files under the lock' => is_string($controller) && str_contains($controller, '$count++;') && !str_contains(substr($controller, strpos($controller, 'private static function countActiveJobsForUser('), strpos($controller, 'private static function resolveJobFile(') - strpos($controller, 'private static function countActiveJobsForUser(')), 'hash_file('),
     'completed analyses do not consume pending slots' => is_string($controller) && str_contains($controller, 'completed_result') && str_contains($controller, 'completedStatus'),
     'private-job cleanup runs independently of selected engine' => is_string($setup) && strpos($setup, 'cleanupExpiredJobsOnRequest()') < strpos($setup, 'if ($selectedEngine === EngineSelector::VIRUSTOTAL)'),
