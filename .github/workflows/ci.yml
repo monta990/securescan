@@ -112,6 +112,8 @@ jobs:
           set -euo pipefail
           mkdir -p glpi/plugins/securescan
           cp -a setup.php hook.php src templates locales public glpi/plugins/securescan/
+          cp .github/phpstan-securescan.neon glpi/phpstan-securescan.neon
+          cp .github/psalm-securescan.xml glpi/psalm-securescan.xml
 
       - name: PHP-CS-Fixer GLPI plugin style check
         working-directory: glpi
@@ -127,7 +129,7 @@ jobs:
 
       - name: PHPStan with GLPI extensions
         working-directory: glpi
-        run: vendor/bin/phpstan analyse --no-progress --error-format=table --memory-limit=1G plugins/securescan/src
+        run: vendor/bin/phpstan analyse --configuration=phpstan-securescan.neon --no-progress --error-format=table --memory-limit=1G
 
       - name: Psalm security and taint analysis
         working-directory: glpi
