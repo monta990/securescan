@@ -32,8 +32,6 @@ final class VirusTotal
     private const ANALYSIS_REQUEST_TIMEOUT = 8;
     private const ANALYSIS_POLL_MIN_INTERVAL_SECONDS = 15;
     private const PENDING_ANALYSIS_TTL = 86400;
-    private const REQUESTS_PER_MINUTE = 4;
-    private const REQUESTS_PER_DAY = 500;
 
     /**
      * Query the VirusTotal report for an uploaded file and, optionally, submit
@@ -91,6 +89,19 @@ final class VirusTotal
             return $cached;
         }
 
+        $fileSize = filesize($file);
+        $canSubmitUnknown = $submitUnknown
+            && is_int($fileSize)
+            && $fileSize >= 0
+            && $fileSize <= self::MAX_UPLOAD_BYTES;
+        if (!$canSubmitUnknown) {
+            $notFound = self::readNotFoundScan($sha256, $apiKey);
+            if ($notFound !== null) {
+                $notFound['timings'] = array_merge($timings, ['negative_cache_hit' => 1]);
+                return $notFound;
+            }
+        }
+
         // Reuse a known analysis before asking for a file report. This avoids
         // spending a normal file-report lookup for every retry and, importantly,
         // lets a direct GLPI retry complete as soon as the existing analysis ends.
@@ -119,14 +130,13 @@ final class VirusTotal
         // Never occupy a PHP worker waiting for VirusTotal. A new submission
         // returns a pending ID; the browser preflight polls it through short,
         // independent HTTP requests. Non-JavaScript/API uploads fail closed.
-        if ($reportStatus !== 'not_found' || !$submitUnknown) {
-            return self::withReportUrl($result);
-        }
-
-        $fileSize = filesize($file);
-        if (!is_int($fileSize) || $fileSize < 0 || $fileSize > self::MAX_UPLOAD_BYTES) {
-            $result['status'] = 'not_found';
-            $result['evidence'] = 'not_found_upload_skipped_size';
+        if ($reportStatus !== 'not_found' || !$canSubmitUnknown) {
+            if ($reportStatus === 'not_found' && ($result['evidence'] ?? '') === 'hash_not_in_virustotal') {
+                if ($submitUnknown && !$canSubmitUnknown) {
+                    $result['evidence'] = 'not_found_upload_skipped_size';
+                }
+                self::storeNotFoundScan($result, $apiKey);
+            }
             return self::withReportUrl($result);
         }
 
@@ -578,6 +588,7 @@ final class VirusTotal
         if ($path === null || is_link($path)) {
             return;
         }
+        self::cleanupNotFoundScans(dirname($path));
         try {
             $temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
             $json = json_encode([
@@ -586,6 +597,7 @@ final class VirusTotal
                 'result' => $result,
             ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
             if (@file_put_contents($temporary, $json, LOCK_EX) === false) {
+                @unlink($temporary);
                 return;
             }
             @chmod($temporary, 0600);
@@ -594,6 +606,104 @@ final class VirusTotal
             }
         } catch (Throwable) {
             // Cache is an optimization only; a missed cache causes a fresh API lookup.
+        }
+    }
+
+    private static function notFoundScanPath(string $sha256, string $apiKey, bool $createDirectory = false): ?string
+    {
+        if (!defined('GLPI_PLUGIN_DOC_DIR') || preg_match('/^[a-f0-9]{64}$/D', $sha256) !== 1) {
+            return null;
+        }
+        $base = rtrim((string) GLPI_PLUGIN_DOC_DIR, '/\\') . DIRECTORY_SEPARATOR . 'securescan';
+        $directory = $base . DIRECTORY_SEPARATOR . 'virustotal-not-found';
+        if (is_link($base) || is_link($directory)) {
+            return null;
+        }
+        if (!is_dir($directory) && (!$createDirectory || (!@mkdir($directory, 0700, true) && !is_dir($directory)))) {
+            return null;
+        }
+        @chmod($base, 0700);
+        @chmod($directory, 0700);
+        return $directory . DIRECTORY_SEPARATOR . $sha256 . '-' . self::getTestedKeyHash($apiKey) . '.json';
+    }
+
+    private static function readNotFoundScan(string $sha256, string $apiKey): ?array
+    {
+        $path = self::notFoundScanPath($sha256, $apiKey);
+        if ($path === null || is_link($path) || !is_file($path) || !is_readable($path)) {
+            return null;
+        }
+        $raw = @file_get_contents($path);
+        $record = is_string($raw) ? json_decode($raw, true) : null;
+        if (!is_array($record)
+            || !is_int($record['created_at'] ?? null)
+            || $record['created_at'] > time() + 60
+            || time() - $record['created_at'] > 300
+            || !is_array($record['result'] ?? null)
+            || ($record['result']['status'] ?? '') !== 'not_found'
+            || !hash_equals($sha256, (string) ($record['result']['sha256'] ?? ''))
+            || !hash_equals(self::getTestedKeyHash($apiKey), (string) ($record['api_key_hash'] ?? ''))
+        ) {
+            @unlink($path);
+            return null;
+        }
+        return self::withReportUrl($record['result']);
+    }
+
+    private static function storeNotFoundScan(array $result, string $apiKey): void
+    {
+        if (($result['status'] ?? '') !== 'not_found' || !in_array(($result['evidence'] ?? ''), ['hash_not_in_virustotal', 'not_found_upload_skipped_size'], true)) {
+            return;
+        }
+        $sha256 = (string) ($result['sha256'] ?? '');
+        $path = self::notFoundScanPath($sha256, $apiKey, true);
+        if ($path === null || is_link($path)) {
+            return;
+        }
+        self::cleanupNotFoundScans(dirname($path));
+        try {
+            $temporary = $path . '.' . bin2hex(random_bytes(8)) . '.tmp';
+            $json = json_encode([
+                'created_at' => time(),
+                'api_key_hash' => self::getTestedKeyHash($apiKey),
+                'result' => $result,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            if (@file_put_contents($temporary, $json, LOCK_EX) === false) {
+                @unlink($temporary);
+                return;
+            }
+            @chmod($temporary, 0600);
+            if (!@rename($temporary, $path)) {
+                @unlink($temporary);
+            }
+        } catch (Throwable) {
+            // This cache is an optimization only; the verdict remains fail-closed.
+        }
+    }
+
+    private static function cleanupNotFoundScans(string $directory): void
+    {
+        if (is_link($directory) || !is_dir($directory)) {
+            return;
+        }
+        $files = [];
+        $now = time();
+        foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $path) {
+            if (is_link($path) || !is_file($path)) {
+                continue;
+            }
+            $modified = @filemtime($path);
+            if (!is_int($modified) || $modified <= 0 || $now - $modified > 300) {
+                @unlink($path);
+                continue;
+            }
+            $files[$path] = $modified;
+        }
+        if (count($files) > 1000) {
+            asort($files, SORT_NUMERIC);
+            foreach (array_slice(array_keys($files), 0, count($files) - 1000) as $expiredPath) {
+                @unlink($expiredPath);
+            }
         }
     }
 
@@ -777,7 +887,7 @@ final class VirusTotal
                 'Accept: application/json',
                 'x-apikey: ' . $apiKey,
             ],
-            CURLOPT_USERAGENT => 'SecureScan/' . (defined('PLUGIN_SECURESCAN_VERSION') ? PLUGIN_SECURESCAN_VERSION : '2.0.0'),
+            CURLOPT_USERAGENT => 'SecureScan/' . (defined('PLUGIN_SECURESCAN_VERSION') ? PLUGIN_SECURESCAN_VERSION : '2.0.1'),
             CURLOPT_HEADERFUNCTION => static function ($handle, string $headerLine) use (&$retryAfterHeader): int {
                 $length = strlen($headerLine);
                 if (stripos($headerLine, 'Retry-After:') === 0) {
@@ -865,11 +975,29 @@ final class VirusTotal
     private static function reserveApiRequest(bool $consumeDailyQuota): array
     {
         if (!defined('GLPI_PLUGIN_DOC_DIR')) {
-            return ['allowed' => true];
+            return ['allowed' => false, 'error' => 'local_limiter_unavailable', 'retry_after' => 60];
         }
 
         $directory = rtrim((string) GLPI_PLUGIN_DOC_DIR, '/\\') . DIRECTORY_SEPARATOR . 'securescan';
-        return VirusTotalRequestLimiter::reserve($directory, $consumeDailyQuota);
+        $config = Config::getConfig();
+        $userId = 0;
+        if (class_exists('Session')) {
+            try {
+                $userId = max(0, (int) \Session::getLoginUserID());
+            } catch (Throwable) {
+                $userId = 0;
+            }
+        }
+        return VirusTotalRequestLimiter::reserve(
+            $directory,
+            $consumeDailyQuota,
+            null,
+            $userId,
+            (int) ($config['securescan_virustotal_global_per_minute'] ?? VirusTotalRequestLimiter::DEFAULT_GLOBAL_REQUESTS_PER_MINUTE),
+            (int) ($config['securescan_virustotal_global_per_day'] ?? VirusTotalRequestLimiter::DEFAULT_GLOBAL_REQUESTS_PER_DAY),
+            (int) ($config['securescan_virustotal_user_per_minute'] ?? VirusTotalRequestLimiter::DEFAULT_USER_REQUESTS_PER_MINUTE),
+            (int) ($config['securescan_virustotal_user_per_day'] ?? VirusTotalRequestLimiter::DEFAULT_USER_REQUESTS_PER_DAY)
+        );
     }
 
     /** Apply VirusTotal's Retry-After to all subsequent API calls from this plugin. */
@@ -928,11 +1056,17 @@ final class VirusTotal
     private static function responseEvidence(array $response, string $fallback): string
     {
         $error = $response['error'] ?? '';
-        if ($error === 'local_rate_limit') {
+        if (in_array($error, [
+            'local_rate_limit',
+            'local_user_rate_limit',
+            'local_daily_quota',
+            'local_user_daily_quota',
+            'local_limiter_unavailable',
+            'local_limiter_lock_failed',
+            'local_limiter_state_invalid',
+            'local_limiter_write_failed',
+        ], true)) {
             return 'local_rate_limit';
-        }
-        if ($error === 'local_daily_quota') {
-            return 'local_daily_quota';
         }
 
         $httpStatus = (int) ($response['http_status'] ?? 0);

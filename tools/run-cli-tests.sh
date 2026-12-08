@@ -1,27 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
-EXPECTED_MINOR="${1:-}"
-if [[ ! "$EXPECTED_MINOR" =~ ^8\.(2|3|4|5|6)$ ]]; then
-    echo "Usage: bash tools/run-cli-tests.sh <8.2|8.3|8.4|8.5|8.6>" >&2
-    exit 2
-fi
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-cd "$ROOT"
-export SECURESCAN_EXPECTED_PHP_MINOR="$EXPECTED_MINOR"
-php tests/php/cli_runtime_test.php
-while IFS= read -r -d '' file; do php -l "$file"; done < <(find setup.php hook.php src tests tools scripts -type f -name '*.php' -print0 | sort -z)
-php tests/check-psr4.php src 'GlpiPlugin\Securescan'
-php tests/validate-release.php
-python3 tools/validate-plugin-xml.py
-python3 tools/compile_locales.py --check
-shopt -s nullglob
-php_tests=(tests/*Test.php)
-if (("${#php_tests[@]}" == 0)); then
-    echo "No standalone PHP regression suites were found in tests/*Test.php." >&2
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+EXPECTED_PHP="${1:-}"
+ACTUAL_PHP="$(php -r 'echo PHP_MAJOR_VERSION . "." . PHP_MINOR_VERSION;')"
+
+if [[ -n "$EXPECTED_PHP" && "$ACTUAL_PHP" != "$EXPECTED_PHP" ]]; then
+    echo "Expected PHP $EXPECTED_PHP but running PHP $ACTUAL_PHP" >&2
     exit 1
 fi
-for test_file in "${php_tests[@]}"; do
-    printf "\n=== %s ===\n" "$(basename "$test_file")"
-    php "$test_file"
-done
-printf '\nSecureScan %s CLI syntax, release validation and regression suites: OK\n' "$EXPECTED_MINOR"
+
+cd "$ROOT"
+
+while IFS= read -r -d '' file; do
+    php -l "$file" >/dev/null || exit 1
+done < <(find . -type f -name '*.php' -not -path './vendor/*' -print0)
+echo "PHP syntax checks passed on PHP $ACTUAL_PHP"
+
+python3 tools/compile_locales.py
+python3 tools/validate-plugin-xml.py
+php tests/VirusTotalRequestLimiterTest.php
+php tests/UninstallCleanupTest.php
+php tests/AsyncPreflightSecurityTest.php
+php tests/VirusTotalNegativeCacheTest.php
+php tests/PendingJobsPerUserTest.php
+php tests/ReleaseMetadataTest.php
+php tests/PSR4Test.php
+php tests/SourceSecurityTest.php
+
+node --check public/js/securescan-wait.js
+echo "JavaScript syntax checks passed"

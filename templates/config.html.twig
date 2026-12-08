@@ -1,29 +1,4 @@
 {% import "components/form/fields_macros.html.twig" as fields %}
-<style>
-    /* GLPI places Config tabs in a narrow Bootstrap column. Expand only the
-       column containing SecureScan, so this tab uses the available workspace. */
-    [class*="col-"]:has(.securescan-root),
-    .container:has(.securescan-root),
-    .tab-content:has(.securescan-root),
-    .tab-pane:has(.securescan-root),
-    .mx-auto:has(.securescan-root) {
-        flex: 0 0 100% !important;
-        width: 100% !important;
-        max-width: none !important;
-    }
-
-    .securescan-root,
-    .securescan-root > .card {
-        width: 100% !important;
-        max-width: none !important;
-        min-width: 0;
-    }
-
-    .securescan-root .form-control,
-    .securescan-root .form-select {
-        max-width: 100%;
-    }
-</style>
 <div class="securescan-root w-100">
 <div class="card w-100">
     <div class="card-header">
@@ -147,6 +122,29 @@
                 <div class="mb-3">
                     {{ fields.dropdownYesNo('securescan_virustotal_auto_upload', current_config['securescan_virustotal_auto_upload']|default(0), __('Submit unknown files to VirusTotal automatically', 'securescan')) }}
                     <div class="form-hint">{{ __('Off by default. When enabled, an unknown file up to 32 MB is submitted to VirusTotal. SecureScan keeps checking the analysis status until VirusTotal reports completion, and stores the document only after a completed clean result. Host-level request timeouts may still apply.', 'securescan') }}</div>
+                </div>
+
+                <div class="border rounded p-3 mb-3" aria-labelledby="securescan-quota-heading">
+                    <h4 class="h4 mb-2" id="securescan-quota-heading">{{ __('VirusTotal request limits', 'securescan') }}</h4>
+                    <div class="form-hint mb-3">{{ __('Set the global limits to match the subscription attached to this API key. The default values match the Public/Community tier. Per-user values prevent one account from using the complete global budget.', 'securescan') }}</div>
+                    <div class="row g-3">
+                        <div class="col-md-6">
+                            <label class="form-label" for="securescan-vt-global-minute">{{ __('Global requests per minute', 'securescan') }}</label>
+                            <input class="form-control" type="number" id="securescan-vt-global-minute" name="securescan_virustotal_global_per_minute" min="1" max="1000" value="{{ current_config['securescan_virustotal_global_per_minute']|default(4) }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="securescan-vt-global-day">{{ __('Global requests per day', 'securescan') }}</label>
+                            <input class="form-control" type="number" id="securescan-vt-global-day" name="securescan_virustotal_global_per_day" min="1" max="100000" value="{{ current_config['securescan_virustotal_global_per_day']|default(500) }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="securescan-vt-user-minute">{{ __('Per-user requests per minute', 'securescan') }}</label>
+                            <input class="form-control" type="number" id="securescan-vt-user-minute" name="securescan_virustotal_user_per_minute" min="1" max="1000" value="{{ current_config['securescan_virustotal_user_per_minute']|default(3) }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label" for="securescan-vt-user-day">{{ __('Per-user requests per day', 'securescan') }}</label>
+                            <input class="form-control" type="number" id="securescan-vt-user-day" name="securescan_virustotal_user_per_day" min="1" max="100000" value="{{ current_config['securescan_virustotal_user_per_day']|default(100) }}">
+                        </div>
+                    </div>
                 </div>
 
                 <div class="alert alert-warning mb-0" role="alert">

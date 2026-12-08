@@ -19,12 +19,13 @@ use Symfony\Component\Routing\Attribute\Route;
 final class VirusTotalScanController extends AbstractController
 {
     private const JOB_TTL = 86400;
+    private const MAX_PENDING_JOBS_PER_USER = 5;
 
     #[Route('/ajax/Scan/Start', name: 'securescan_scan_start', methods: ['POST'])]
     public function start(Request $request): JsonResponse
     {
         $requestStarted = microtime(true);
-        if (!$this->canScanDocuments()) {
+        if (!$this->canUsePreflight()) {
             return $this->json(['status' => 'error', 'message' => __s('You do not have permission to scan document uploads.', 'securescan')], 403);
         }
 
@@ -144,11 +145,11 @@ final class VirusTotalScanController extends AbstractController
         return $this->json($response);
     }
 
-    #[Route('/ajax/Scan/Status/{token}', name: 'securescan_scan_status', methods: ['GET'])]
+    #[Route('/ajax/Scan/Status/{token}', name: 'securescan_scan_status', methods: ['POST'])]
     public function status(string $token): JsonResponse
     {
         $requestStarted = microtime(true);
-        if (!$this->canScanDocuments()) {
+        if (!$this->canUsePreflight()) {
             return $this->json(['status' => 'error', 'message' => __s('You do not have permission to check this analysis.', 'securescan')], 403);
         }
 
@@ -319,10 +320,16 @@ final class VirusTotalScanController extends AbstractController
         return $this->json($response);
     }
 
-    private function canScanDocuments(): bool
+    private function canUsePreflight(): bool
     {
-        return (int) \Session::getLoginUserID() > 0
-            && (\Session::haveRight('document', CREATE) || \Session::haveRight('document', UPDATE));
+        // The browser sends a basename, never an arbitrary path. The resolver
+        // accepts only an existing regular staged file below GLPI's own temp or
+        // upload directory, and pending jobs remain bound to this session user.
+        // Do not substitute the global Document right here: GLPI accepts some
+        // ticket/follow-up attachments for profiles without that global right.
+        // The normal target-item and Document persistence authorization remains
+        // the final gate before GLPI stores the document.
+        return (int) \Session::getLoginUserID() > 0;
     }
 
     private function json(array $data, int $status = 200): JsonResponse
@@ -409,36 +416,57 @@ final class VirusTotalScanController extends AbstractController
         if ($directory === null || !is_file($sourceFile) || !is_readable($sourceFile)) {
             return null;
         }
-        self::cleanupExpiredJobs($directory);
 
-        // Reuse an existing identical job only when its private file copy is
-        // present and still matches the expected hash.
-        foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $existingPath) {
-            if (is_link($existingPath) || !is_file($existingPath)) {
-                continue;
+        // Serialize deduplication, per-user caps and job creation to prevent
+        // concurrent requests racing past the limit.
+        $lockPath = $directory . DIRECTORY_SEPARATOR . '.jobs.lock';
+        if (is_link($lockPath)) {
+            return null;
+        }
+        $lock = @fopen($lockPath, 'c');
+        if ($lock === false || is_link($lockPath)) {
+            if (is_resource($lock)) {
+                fclose($lock);
             }
-            $existingRaw = @file_get_contents($existingPath);
-            $existing = is_string($existingRaw) ? json_decode($existingRaw, true) : null;
-            if (!is_array($existing)) {
-                continue;
-            }
-            $existingToken = basename($existingPath, '.json');
-            $sameJob = (int) ($existing['user_id'] ?? 0) === (int) ($job['user_id'] ?? -1)
-                && hash_equals((string) ($existing['sha256'] ?? ''), (string) ($job['sha256'] ?? ''))
-                && hash_equals((string) ($existing['analysis_id'] ?? ''), (string) ($job['analysis_id'] ?? ''))
-                && (string) ($existing['filename'] ?? '') === (string) ($job['filename'] ?? '')
-                && (string) ($existing['source'] ?? '') === (string) ($job['source'] ?? '')
-                && time() - (int) ($existing['created_at'] ?? 0) <= self::JOB_TTL;
-            $existingFile = self::resolveJobFile($existingToken);
-            if ($sameJob && $existingFile !== null) {
-                $existingHash = hash_file('sha256', $existingFile);
-                if (is_string($existingHash) && hash_equals((string) $job['sha256'], $existingHash)) {
-                    return $existingToken;
-                }
-            }
+            return null;
+        }
+        @chmod($lockPath, 0600);
+        if (!flock($lock, LOCK_EX)) {
+            fclose($lock);
+            return null;
         }
 
         try {
+            self::cleanupExpiredJobs($directory);
+            foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $existingPath) {
+                if (is_link($existingPath) || !is_file($existingPath)) {
+                    continue;
+                }
+                $existingRaw = @file_get_contents($existingPath);
+                $existing = is_string($existingRaw) ? json_decode($existingRaw, true) : null;
+                if (!is_array($existing)) {
+                    continue;
+                }
+                $existingToken = basename($existingPath, '.json');
+                $sameJob = (int) ($existing['user_id'] ?? 0) === (int) ($job['user_id'] ?? -1)
+                    && hash_equals((string) ($existing['sha256'] ?? ''), (string) ($job['sha256'] ?? ''))
+                    && hash_equals((string) ($existing['analysis_id'] ?? ''), (string) ($job['analysis_id'] ?? ''))
+                    && (string) ($existing['filename'] ?? '') === (string) ($job['filename'] ?? '')
+                    && (string) ($existing['source'] ?? '') === (string) ($job['source'] ?? '')
+                    && time() - (int) ($existing['created_at'] ?? 0) <= self::JOB_TTL;
+                $existingFile = self::resolveJobFile($existingToken);
+                if ($sameJob && $existingFile !== null) {
+                    $existingHash = hash_file('sha256', $existingFile);
+                    if (is_string($existingHash) && hash_equals((string) $job['sha256'], $existingHash)) {
+                        return $existingToken;
+                    }
+                }
+            }
+
+            if (self::countActiveJobsForUser($directory, (int) ($job['user_id'] ?? 0)) >= self::MAX_PENDING_JOBS_PER_USER) {
+                return null;
+            }
+
             $token = bin2hex(random_bytes(24));
             $quarantinePath = $directory . DIRECTORY_SEPARATOR . $token . '.bin';
             $quarantineTemporary = $quarantinePath . '.tmp';
@@ -459,7 +487,12 @@ final class VirusTotalScanController extends AbstractController
             $job['quarantine_file'] = $token . '.bin';
             $path = $directory . DIRECTORY_SEPARATOR . $token . '.json';
             $temporary = $path . '.tmp';
-            $json = json_encode($job, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            try {
+                $json = json_encode($job, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+            } catch (\JsonException) {
+                @unlink($quarantinePath);
+                return null;
+            }
             if (@file_put_contents($temporary, $json, LOCK_EX) === false) {
                 @unlink($quarantinePath);
                 return null;
@@ -473,7 +506,35 @@ final class VirusTotalScanController extends AbstractController
             return $token;
         } catch (\Throwable) {
             return null;
+        } finally {
+            flock($lock, LOCK_UN);
+            fclose($lock);
         }
+    }
+
+    private static function countActiveJobsForUser(string $directory, int $userId): int
+    {
+        $count = 0;
+        $now = time();
+        foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $path) {
+            if (is_link($path) || !is_file($path)) {
+                continue;
+            }
+            $raw = @file_get_contents($path);
+            $job = is_string($raw) ? json_decode($raw, true) : null;
+            if (!is_array($job)
+                || (int) ($job['user_id'] ?? -1) !== $userId
+                || (int) ($job['created_at'] ?? 0) <= 0
+                || $now - (int) $job['created_at'] > self::JOB_TTL
+            ) {
+                continue;
+            }
+            $token = basename($path, '.json');
+            if (self::resolveJobFile($token) !== null) {
+                $count++;
+            }
+        }
+        return $count;
     }
 
     private static function resolveJobFile(string $token): ?string

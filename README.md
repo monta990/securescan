@@ -19,7 +19,7 @@
 
 ## Overview
 
-**SecureScan** protects GLPI's document upload workflow by inspecting files **before they are stored as GLPI documents**. Version 2.0.0 supports two alternative antivirus engines:
+**SecureScan** protects GLPI's document upload workflow by inspecting files **before they are stored as GLPI documents**. Version 2.0.1 supports two alternative antivirus engines:
 
 - **ClamAV** — a local scanner running on the GLPI server through `clamdscan` or `clamscan`.
 - **VirusTotal API v3** — a cloud-based reputation and analysis service.
@@ -61,7 +61,7 @@ A successful **Test selected engine** check is required for the current configur
 | **Encrypted VirusTotal API key** | The API key is stored using GLPI's encrypted configuration and is never displayed again in the settings form. |
 | **Asynchronous VirusTotal preflight** | Pending analyses are checked by separate requests without holding a PHP session lock or sleeping in a PHP worker. |
 | **Private VirusTotal quarantine** | A private copy and SHA-256 verification protect the staged file while VirusTotal completes its analysis. |
-| **VirusTotal quota handling** | Shared request throttling, separate daily quota accounting, and upstream `Retry-After` handling. |
+| **VirusTotal quota handling** | Configurable global and per-user minute/day limits, a short-lived negative cache for unknown hashes, and upstream `Retry-After` handling. |
 | **Optional unknown-file submission** | Automatic submission of unknown files is off by default and limited to files up to 32 MB when enabled. |
 | **Configurable scanner command** | The administrator can configure the antivirus command and use `{file}` as the temporary-file placeholder. |
 | **Command hardening** | The configured command is parsed into a direct argument vector and executed without a shell. Shell separators, substitutions, redirections, and operators are not interpreted. |
@@ -227,7 +227,7 @@ When enabled, an unknown file up to **32 MB** may be submitted for analysis. The
 
 #### Privacy, terms, and API limits
 
-VirusTotal Public/Community API access is limited to **4 requests per minute and 500 requests per day** in the public tier. SecureScan applies shared local request throttling, keeps quota-exempt API operations separate from daily quota accounting, and honors upstream `Retry-After` responses. Actual limits and permitted use depend on the VirusTotal agreement associated with the API key.
+VirusTotal Public/Community API access is currently limited to **4 requests per minute and 500 requests per day**. SecureScan defaults to those global limits and adds per-user defaults of 3 requests per minute and 100 quota-consuming requests per day. Administrators can tune all four local limits to match the subscription attached to the configured API key. Global limits remain shared across the instance, quota-exempt API operations do not increase the daily count, and upstream `Retry-After` responses are honored. Local settings do not increase the quota granted by VirusTotal itself.
 
 VirusTotal Public/Community API must not be used in commercial products, services, or business workflows. Use an appropriate Premium agreement for corporate production. Files submitted to VirusTotal and queried indicators may be added to its shared dataset and may be accessible to the security community. **Never submit confidential, personal, customer, employee, or business-sensitive documents using a Public/Community key.**
 
@@ -453,7 +453,7 @@ Depending on the event and selected engine, the audit record can include:
 
 An infected or suspicious file does not receive a corresponding `document_stored` event because it must not enter GLPI's document storage workflow.
 
-The detailed diagnostic log is `files/_log/securescan.log`. VirusTotal request-performance records use normalized timing and status values; API keys, raw API payloads, original filenames, and file contents are not logged.
+The detailed diagnostic log is `files/_log/securescan.log`. VirusTotal request-performance records use normalized timing and status values; API keys, raw API payloads, original filenames, and file contents are not logged; staged names are represented only by a one-way fingerprint.
 
 ## GLPI history
 
@@ -517,7 +517,7 @@ The GLPI server must be able to establish outbound HTTPS connections to the Viru
 
 ```bash
 cd /var/www/glpi/plugins
-unzip securescan-2.0.0.zip
+unzip securescan-2.0.1.zip
 ```
 
 The plugin directory must be named exactly:
@@ -683,14 +683,14 @@ This is the expected result when **ClamAV** is selected. A rejected EICAR upload
 
 ## Compatibility
 
-The SecureScan 2.0.0 package metadata declares:
+The SecureScan 2.0.1 package metadata declares:
 
 - **GLPI 11.x (11.0.7+)**
 - **GLPI 12.x**
 - **PHP ≥ 8.2**
-- **SecureScan 2.0.0**
+- **SecureScan 2.0.1**
 
-CI validation covers PHP 8.2, 8.3, 8.4, 8.5, and 8.6. Runtime compatibility is maintained against the GLPI APIs and plugin architecture targeted by the release.
+CI validation covers PHP 8.2, 8.3, 8.4, 8.5, and 8.6. These are the declared compatibility targets; validate plugin activation, profile authorization, and document upload flows on staging instances of each supported GLPI major before production rollout.
 
 ## Development
 
@@ -705,10 +705,11 @@ The project is developed as a standalone GLPI plugin and should not require modi
 Run the portable CLI test runner using the PHP runtime matching the intended matrix entry:
 
 ```bash
+python -m pip install 'Babel==2.18.0'
 bash tools/run-cli-tests.sh 8.4
 ```
 
-The CLI validation checks PHP syntax, runtime requirements, PSR-4 mappings, release metadata, XML structure, PO/MO synchronization, and the standalone PHP regression suites. GitHub Actions runs the supported PHP matrix (8.2, 8.3, 8.4, 8.5, and 8.6), JavaScript syntax checks, and the installable ZIP packaging checks.
+The CLI validation checks PHP syntax, runtime requirements, PSR-4 mappings, forbidden shell/eval source patterns, release metadata, XML structure, PO/MO synchronization, and the standalone PHP regression suites. GitHub Actions runs the supported PHP matrix (8.2, 8.3, 8.4, 8.5, and 8.6), JavaScript syntax checks, and the installable ZIP packaging checks.
 
 ### Build the installable ZIP
 

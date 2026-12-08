@@ -47,6 +47,10 @@ function plugin_securescan_install(): bool
         'securescan_virustotal_auto_upload' => 0,
         'securescan_virustotal_api_key' => '',
         'securescan_virustotal_tested_hash' => '',
+        'securescan_virustotal_global_per_minute' => 4,
+        'securescan_virustotal_global_per_day' => 500,
+        'securescan_virustotal_user_per_minute' => 3,
+        'securescan_virustotal_user_per_day' => 100,
     ];
 
     $values = [];
@@ -86,45 +90,66 @@ function plugin_securescan_install(): bool
     return true;
 }
 
+function plugin_securescan_remove_path(string $path): bool
+{
+    // Never follow symbolic links outside the plugin-private storage tree.
+    if (is_link($path)) {
+        return @unlink($path) || (!file_exists($path) && !is_link($path));
+    }
+    if (is_dir($path)) {
+        $entries = @scandir($path);
+        if (!is_array($entries)) {
+            return false;
+        }
+        foreach ($entries as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            if (!plugin_securescan_remove_path($path . DIRECTORY_SEPARATOR . $entry)) {
+                return false;
+            }
+        }
+        return @rmdir($path) || !is_dir($path);
+    }
+    if (file_exists($path)) {
+        return @unlink($path) || !file_exists($path);
+    }
+    return true;
+}
+
 function plugin_securescan_uninstall(): bool
 {
+    $cacheDirectory = rtrim(GLPI_PLUGIN_DOC_DIR, '/\\') . '/securescan';
+    // Check the root before joining or traversing child paths. Otherwise a
+    // malicious/replaced root symlink could make the first child cleanup follow
+    // it outside GLPI_PLUGIN_DOC_DIR before the final root check is reached.
+    if (is_link($cacheDirectory)) {
+        return false;
+    }
+    $paths = [
+        $cacheDirectory . '/github-version.json',
+        $cacheDirectory . '/virustotal-quota.json',
+        $cacheDirectory . '/virustotal-pending',
+        $cacheDirectory . '/virustotal-approved',
+        $cacheDirectory . '/virustotal-jobs',
+        $cacheDirectory . '/virustotal-not-found',
+    ];
+
+    // Remove the plugin's private files before deleting its configuration. A
+    // failure must keep the plugin installed so an administrator can retry.
+    foreach ($paths as $path) {
+        if (!plugin_securescan_remove_path($path)) {
+            return false;
+        }
+    }
+    if (is_link($cacheDirectory) || !plugin_securescan_remove_path($cacheDirectory)) {
+        return false;
+    }
+
     $config = new \Config();
     $config->deleteByCriteria([
         'context' => 'plugin:securescan',
     ]);
-
-    $cacheDirectory = rtrim(GLPI_PLUGIN_DOC_DIR, '/\\') . '/securescan';
-    $cacheFile = $cacheDirectory . '/github-version.json';
-    $quotaFile = $cacheDirectory . '/virustotal-quota.json';
-    $pendingDirectory = $cacheDirectory . '/virustotal-pending';
-    $approvedDirectory = $cacheDirectory . '/virustotal-approved';
-    $jobsDirectory = $cacheDirectory . '/virustotal-jobs';
-    if (is_file($cacheFile)) {
-        @unlink($cacheFile);
-    }
-    if (is_file($quotaFile) && !is_link($quotaFile)) {
-        @unlink($quotaFile);
-    }
-    foreach ([$pendingDirectory, $approvedDirectory, $jobsDirectory] as $privateDirectory) {
-        if (is_dir($privateDirectory) && !is_link($privateDirectory)) {
-            $privateFiles = array_merge(
-                glob($privateDirectory . '/*.json') ?: [],
-                glob($privateDirectory . '/*.bin') ?: [],
-                glob($privateDirectory . '/*.tmp') ?: [],
-                glob($privateDirectory . '/*.bak') ?: [],
-                $privateDirectory . '/.cleanup-check'
-            );
-            foreach ($privateFiles as $privateFile) {
-                if (is_file($privateFile) && !is_link($privateFile)) {
-                    @unlink($privateFile);
-                }
-            }
-            @rmdir($privateDirectory);
-        }
-    }
-    if (is_dir($cacheDirectory) && !is_link($cacheDirectory)) {
-        @rmdir($cacheDirectory);
-    }
 
     return true;
 }

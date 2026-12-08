@@ -1,0 +1,21 @@
+/* SecureScan configuration layout; selectors are scoped to the plugin tab. */
+[class*="col-"]:has(> .securescan-root),
+.tab-content:has(> .tab-pane > .securescan-root),
+.tab-pane:has(> .securescan-root),
+.container:has(> .securescan-root) {
+    flex: 0 0 100%;
+    width: 100%;
+    max-width: none;
+}
+
+.securescan-root,
+.securescan-root > .card {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+}
+
+.securescan-root .form-control,
+.securescan-root .form-select {
+    max-width: 100%;
+}

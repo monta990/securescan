@@ -60,6 +60,10 @@ final class Config extends \Config
             'securescan_virustotal_auto_upload' => 0,
             'securescan_virustotal_api_key' => '',
             'securescan_virustotal_tested_hash' => '',
+            'securescan_virustotal_global_per_minute' => 4,
+            'securescan_virustotal_global_per_day' => 500,
+            'securescan_virustotal_user_per_minute' => 3,
+            'securescan_virustotal_user_per_day' => 100,
         ], $config);
 
         // One visible engine selector is derived from the legacy storage flags.
@@ -107,6 +111,17 @@ final class Config extends \Config
         ] as $setting) {
             if (array_key_exists($setting, $extra)) {
                 $values[$setting] = (int) ((int) $extra[$setting] === 1);
+            }
+        }
+
+        foreach ([
+            'securescan_virustotal_global_per_minute' => [1, 1000],
+            'securescan_virustotal_global_per_day' => [1, 100000],
+            'securescan_virustotal_user_per_minute' => [1, 1000],
+            'securescan_virustotal_user_per_day' => [1, 100000],
+        ] as $setting => [$minimum, $maximum]) {
+            if (isset($extra[$setting])) {
+                $values[$setting] = max($minimum, min($maximum, (int) $extra[$setting]));
             }
         }
 
