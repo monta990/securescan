@@ -82,7 +82,7 @@ $checks = [
     'Authenticated users can cancel their own pending jobs' => str_contains($controller, 'deleteJobForUser($token, (int) \\Session::getLoginUserID())') && str_contains($controller, 'securescan_scan_cancel'),
     'Browser cancel sends a keepalive request to release the server-side job' => str_contains($javascript, '/ajax/Scan/Cancel/') && str_contains($javascript, 'keepalive: true'),
     'Completed results do not occupy pending-job slots' => str_contains($controller, "completed_result") && str_contains($controller, 'completedStatus'),
-    'Cached verdicts are checked before reserving a pending slot' => str_contains($controller, 'VirusTotal::hasCachedScan($file, $submitUnknown)') && str_contains($virusTotal, 'public static function hasCachedScan('),
+    'Cached verdicts are checked before reserving a pending slot' => str_contains($controller, 'VirusTotal::getCachedScan($file, $submitUnknown)') && str_contains($virusTotal, 'public static function hasCachedScan('),
     'Browser displays VirusTotal report link and polls status route' => str_contains($javascript, 'analysis_url') && str_contains($javascript, '/ajax/Scan/Status/'),
     'Browser replays the original form only after clean results' => str_contains($javascript, "result.status !== 'clean'") && str_contains($javascript, 'form.requestSubmit'),
     'Preflight script is loaded whenever VirusTotal is the selected engine' => str_contains($setup, '$selectedEngine === EngineSelector::VIRUSTOTAL'),
