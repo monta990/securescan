@@ -1,8 +1,28 @@
-# Changelog — SecureScan
+# Changelog
 
-All notable changes are documented here.
+## 2.0.1 — Security and reliability update
+
+### Fixed
+
+- Corrected uninstall cleanup for all VirusTotal private directories and temporary files; cleanup is completed before plugin configuration is deleted and never follows symlinks.
+- Added the GLPI CSRF header to asynchronous preflight and changed state-mutating analysis polling from GET to POST.
+- Added global and per-user VirusTotal minute/day quotas, with administrator-configurable global and per-user limits and fail-closed limiter storage behavior.
+- Added a five-minute, API-key-scoped negative cache for VirusTotal `not_found` results when automatic sample submission is disabled.
+- Added a per-user cap of five concurrent pending VirusTotal jobs, protected by a lock to prevent parallel requests racing past the limit.
+- Aligned authenticated preflight with ticket/follow-up attachment workflows while leaving final target-item and Document authorization to GLPI's normal persistence path.
+- Gated private-job cleanup on the VirusTotal engine being selected.
+- Removed the unused duplicate VirusTotal test controller.
+- Moved configuration CSS out of Twig and scoped layout rules to SecureScan.
+- Replaced logged temporary basenames with one-way staged-name fingerprints.
+- Corrected the configuration authorization comments and exposed all four locale catalogs in plugin metadata.
+
+### Compatibility and testing
+
+- Maintains the GLPI 11.0.7+ / GLPI 12.x and PHP 8.2+ declared compatibility targets.
+- Adds regression coverage for per-user quotas, cleanup, CSRF, POST-only status polling, negative caching and pending-job caps.
 
 ## 2.0.0 — Final release
+
 
 ### Added
 - VirusTotal API v3 as an alternative engine to ClamAV, with a single-engine selector.

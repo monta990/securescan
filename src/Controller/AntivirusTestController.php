@@ -163,8 +163,7 @@ final class AntivirusTestController extends AbstractController
 
     private function checkAccess(): void
     {
-        // Config::checkGlobal() performs the standard right check and, on
-        // GLPI 12, the required re-authentication for sensitive configuration.
+        // Delegate the standard configuration UPDATE permission check to GLPI.
         (new \Config())->checkGlobal(UPDATE);
     }
 }

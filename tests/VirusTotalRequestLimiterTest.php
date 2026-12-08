@@ -6,83 +6,143 @@ require_once __DIR__ . '/../src/VirusTotalRequestLimiter.php';
 
 use GlpiPlugin\Securescan\VirusTotalRequestLimiter;
 
-$check = static function (string $label, bool $passed): void {
-    if (!$passed) {
+$checks = 0;
+$failures = 0;
+$check = static function (string $label, bool $condition) use (&$checks, &$failures): void {
+    $checks++;
+    if (!$condition) {
+        $failures++;
         fwrite(STDERR, "FAIL: {$label}\n");
-        exit(1);
+        return;
     }
     fwrite(STDOUT, "PASS: {$label}\n");
 };
 
-$base = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'securescan-api-limit-' . bin2hex(random_bytes(8));
+$base = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'securescan-limiter-' . bin2hex(random_bytes(8));
 $now = 1_800_000_000;
 
-$first = VirusTotalRequestLimiter::reserve($base, true, $now);
-$check('quota-consuming API request is allowed initially', ($first['allowed'] ?? false) === true);
+// Per-user rate limits must not allow one account to consume the global window.
+$a1 = VirusTotalRequestLimiter::reserve($base, true, $now, 101, 10, 100, 2, 10);
+$a2 = VirusTotalRequestLimiter::reserve($base, true, $now + 1, 101, 10, 100, 2, 10);
+$a3 = VirusTotalRequestLimiter::reserve($base, true, $now + 2, 101, 10, 100, 2, 10);
+$other = VirusTotalRequestLimiter::reserve($base, true, $now + 3, 202, 10, 100, 2, 10);
+$check('same user reaches per-minute cap while another user retains access',
+    ($a1['allowed'] ?? false) && ($a2['allowed'] ?? false)
+    && !($a3['allowed'] ?? true) && ($a3['error'] ?? '') === 'local_user_rate_limit'
+    && ($other['allowed'] ?? false));
 
-$exempt1 = VirusTotalRequestLimiter::reserve($base, false, $now + 1);
-$exempt2 = VirusTotalRequestLimiter::reserve($base, false, $now + 2);
-$exempt3 = VirusTotalRequestLimiter::reserve($base, false, $now + 3);
-$check('quota-exempt requests are still counted toward minute rate', ($exempt1['allowed'] ?? false) && ($exempt2['allowed'] ?? false) && ($exempt3['allowed'] ?? false));
+// Quota-exempt operations count against the rate windows, not the daily quota.
+$exempt = VirusTotalRequestLimiter::reserve($base, false, $now + 4, 303, 10, 100, 2, 10);
+$check('quota-exempt requests are rate-limited but do not consume the daily quota', ($exempt['allowed'] ?? false) === true);
 
-$blocked = VirusTotalRequestLimiter::reserve($base, false, $now + 4);
-$check('fifth call in the rolling minute is blocked', ($blocked['allowed'] ?? true) === false && ($blocked['error'] ?? '') === 'local_rate_limit');
-$check('rate-limit response includes seconds until a slot opens', ($blocked['retry_after'] ?? 0) === 56);
+$statePath = $base . DIRECTORY_SEPARATOR . 'virustotal-quota.json';
+$state = json_decode((string) file_get_contents($statePath), true);
+$dailyCount = is_array($state) ? count(array_filter($state['requests'] ?? [], static fn(array $row): bool => ($row['quota'] ?? false) === true)) : -1;
+$check('daily accounting counts only quota-consuming requests', $dailyCount === 3);
 
-$afterWindow = VirusTotalRequestLimiter::reserve($base, false, $now + 60);
-$check('quota-exempt request is allowed after rate window expires', ($afterWindow['allowed'] ?? false) === true);
+// The daily per-user cap is independent of another user's allowance.
+$daily = $base . '-daily';
+$d1 = VirusTotalRequestLimiter::reserve($daily, true, $now, 10, 100, 10, 100, 2);
+$d2 = VirusTotalRequestLimiter::reserve($daily, true, $now + 61, 10, 100, 10, 100, 2);
+$d3 = VirusTotalRequestLimiter::reserve($daily, true, $now + 122, 10, 100, 10, 100, 2);
+$dOther = VirusTotalRequestLimiter::reserve($daily, true, $now + 123, 11, 100, 10, 100, 2);
+$check('per-user daily quota blocks only the exhausted account',
+    ($d1['allowed'] ?? false) && ($d2['allowed'] ?? false)
+    && !($d3['allowed'] ?? true) && ($d3['error'] ?? '') === 'local_user_daily_quota'
+    && ($dOther['allowed'] ?? false));
 
-VirusTotalRequestLimiter::defer($base, 45, $now + 60);
-$deferred = VirusTotalRequestLimiter::reserve($base, false, $now + 61);
-$check('upstream Retry-After blocks every endpoint through shared state', ($deferred['allowed'] ?? true) === false && ($deferred['retry_after'] ?? 0) === 44);
+// The global limits still win even when per-user limits are higher.
+$global = $base . '-global';
+$g1 = VirusTotalRequestLimiter::reserve($global, true, $now, 1, 3, 10, 3, 10);
+$g2 = VirusTotalRequestLimiter::reserve($global, true, $now + 1, 2, 3, 10, 3, 10);
+$g3 = VirusTotalRequestLimiter::reserve($global, true, $now + 2, 3, 3, 10, 3, 10);
+$g4 = VirusTotalRequestLimiter::reserve($global, true, $now + 3, 4, 3, 10, 3, 10);
+$check('global per-minute cap remains authoritative across all users',
+    ($g1['allowed'] ?? false) && ($g2['allowed'] ?? false) && ($g3['allowed'] ?? false)
+    && !($g4['allowed'] ?? true) && ($g4['error'] ?? '') === 'local_rate_limit');
 
-$path = $base . DIRECTORY_SEPARATOR . 'virustotal-quota.json';
-$contents = file_get_contents($path);
-$state = is_string($contents) ? json_decode($contents, true) : null;
-$dailyCount = is_array($state) && is_array($state['requests'] ?? null)
-    ? count(array_filter($state['requests'], static fn(array $entry): bool => ($entry['quota'] ?? false) === true))
-    : -1;
-$check('quota-exempt operations do not increase the daily quota count', $dailyCount === 1);
+// Upstream Retry-After blocks all users.
+$deferredDir = $base . '-deferred';
+VirusTotalRequestLimiter::defer($deferredDir, 45, $now);
+$deferred = VirusTotalRequestLimiter::reserve($deferredDir, false, $now + 1, 999);
+$check('upstream Retry-After is shared across users',
+    !($deferred['allowed'] ?? true) && ($deferred['retry_after'] ?? 0) === 44);
 
-$dailyFollowup = VirusTotalRequestLimiter::reserve($base, true, $now + 120);
-$dailyContents = file_get_contents($path);
-$dailyState = is_string($dailyContents) ? json_decode($dailyContents, true) : null;
-$dailyCountAfter = is_array($dailyState) && is_array($dailyState['requests'] ?? null)
-    ? count(array_filter($dailyState['requests'], static fn(array $entry): bool => ($entry['quota'] ?? false) === true))
-    : -1;
-$check('only quota-consuming operations increase the daily quota count', ($dailyFollowup['allowed'] ?? false) && $dailyCountAfter === 2);
+// Version 2.0.0 stored request objects without user_id; preserve global and daily usage.
+$legacyObjectDir = $base . '-legacy-objects';
+mkdir($legacyObjectDir, 0700, true);
+file_put_contents($legacyObjectDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json', json_encode([
+    'requests' => [
+        ['time' => $now, 'quota' => true],
+        ['time' => $now + 1, 'quota' => false],
+    ],
+    'blocked_until' => 0,
+]));
+$legacyObjectResult = VirusTotalRequestLimiter::reserve($legacyObjectDir, false, $now + 2, 88, 10, 10, 10, 10);
+$legacyObjectState = json_decode((string) file_get_contents($legacyObjectDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json'), true);
+$check('2.0.0 structured quota state migrates while preserving old usage',
+    ($legacyObjectResult['allowed'] ?? false)
+    && ($legacyObjectState['requests'][0]['user_id'] ?? -1) === 0
+    && ($legacyObjectState['requests'][1]['user_id'] ?? -1) === 0
+    && count(array_filter($legacyObjectState['requests'] ?? [], static fn(array $row): bool => ($row['quota'] ?? false) === true)) === 1);
 
-// Existing installations may still have the old integer timestamp list. Those
-// entries represented quota-consuming calls and must be migrated conservatively.
+// Existing timestamp-list files remain globally counted when migrated.
 $legacyDir = $base . '-legacy';
-@mkdir($legacyDir, 0700, true);
+mkdir($legacyDir, 0700, true);
 file_put_contents($legacyDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json', json_encode([$now, $now + 1]));
-$migrated = VirusTotalRequestLimiter::reserve($legacyDir, false, $now + 2);
-$migratedContents = file_get_contents($legacyDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json');
-$migratedState = is_string($migratedContents) ? json_decode($migratedContents, true) : null;
-$check('legacy timestamp-list state is migrated without losing prior request counts', ($migrated['allowed'] ?? false) && is_array($migratedState) && count($migratedState['requests'] ?? []) === 3);
+$migrated = VirusTotalRequestLimiter::reserve($legacyDir, false, $now + 2, 77, 10, 10, 10, 10);
+$migratedState = json_decode((string) file_get_contents($legacyDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json'), true);
+$check('legacy timestamp list migrates while retaining global usage',
+    ($migrated['allowed'] ?? false) && is_array($migratedState)
+    && count($migratedState['requests'] ?? []) === 3
+    && ($migratedState['requests'][0]['user_id'] ?? -1) === 0);
 
-$permissions = fileperms($path);
-$check('limiter state file is private', is_int($permissions) && (($permissions & 0777) === 0600));
+// A malformed limiter file or inaccessible storage must fail closed.
+$badDir = $base . '-bad';
+mkdir($badDir, 0700, true);
+file_put_contents($badDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json', '{broken');
+$bad = VirusTotalRequestLimiter::reserve($badDir, true, $now, 5);
+$badRecordDir = $base . '-bad-record';
+mkdir($badRecordDir, 0700, true);
+file_put_contents($badRecordDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json', json_encode([
+    'requests' => [['time' => $now, 'quota' => true], 'invalid-record'],
+    'blocked_until' => 0,
+]));
+$badRecord = VirusTotalRequestLimiter::reserve($badRecordDir, true, $now, 5);
+$emptyDir = $base . '-empty';
+mkdir($emptyDir, 0700, true);
+file_put_contents($emptyDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json', '');
+$empty = VirusTotalRequestLimiter::reserve($emptyDir, true, $now, 5);
+$missing = VirusTotalRequestLimiter::reserve('', true, $now, 5);
+$check('malformed, empty and unavailable state fail closed',
+    !($bad['allowed'] ?? true) && ($bad['error'] ?? '') === 'local_limiter_state_invalid'
+    && !($badRecord['allowed'] ?? true) && ($badRecord['error'] ?? '') === 'local_limiter_state_invalid'
+    && !($empty['allowed'] ?? true) && ($empty['error'] ?? '') === 'local_limiter_state_invalid'
+    && !($missing['allowed'] ?? true) && ($missing['error'] ?? '') === 'local_limiter_unavailable');
 
-$dailyDir = $base . '-daily';
-$dailyExhaustedCorrectly = true;
-for ($index = 0; $index < 500; $index++) {
-    $entry = VirusTotalRequestLimiter::reserve($dailyDir, true, $now + ($index * 61));
-    if (($entry['allowed'] ?? false) !== true) {
-        $dailyExhaustedCorrectly = false;
-        break;
+// State files must be private.
+$permissions = @fileperms($statePath);
+$check('limiter state file uses owner-only permissions', is_int($permissions) && (($permissions & 0777) === 0600));
+
+// Cleanup all test files and directories.
+$removeTree = static function (string $path) use (&$removeTree): void {
+    if (is_link($path) || is_file($path)) {
+        @unlink($path);
+        return;
     }
+    if (!is_dir($path)) {
+        return;
+    }
+    foreach (scandir($path) ?: [] as $entry) {
+        if ($entry !== '.' && $entry !== '..') {
+            $removeTree($path . DIRECTORY_SEPARATOR . $entry);
+        }
+    }
+    @rmdir($path);
+};
+foreach ([$base, $daily, $global, $deferredDir, $legacyDir, $legacyObjectDir, $badDir, $badRecordDir, $emptyDir] as $dir) {
+    $removeTree($dir);
 }
-$dailyLimit = VirusTotalRequestLimiter::reserve($dailyDir, true, $now + (500 * 61));
-$dailyExempt = VirusTotalRequestLimiter::reserve($dailyDir, false, $now + (500 * 61));
-$check('500 quota-consuming calls exhaust the daily quota', $dailyExhaustedCorrectly && ($dailyLimit['allowed'] ?? true) === false && ($dailyLimit['error'] ?? '') === 'local_daily_quota');
-$check('quota-exempt calls remain outside daily quota after exhaustion', ($dailyExempt['allowed'] ?? false) === true);
 
-@unlink($dailyDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json');
-@rmdir($dailyDir);
-@unlink($path);
-@unlink($legacyDir . DIRECTORY_SEPARATOR . 'virustotal-quota.json');
-@rmdir($legacyDir);
-@rmdir($base);
-fwrite(STDOUT, "\n12 tests, 0 failures\n");
+fwrite(STDOUT, sprintf("\n%d tests, %d failures\n", $checks, $failures));
+exit($failures === 0 ? 0 : 1);

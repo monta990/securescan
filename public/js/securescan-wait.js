@@ -230,11 +230,15 @@
         formData.append('source', upload.source);
         const csrf = form.querySelector('input[name="_glpi_csrf_token"]')
             || document.querySelector('input[name="_glpi_csrf_token"]');
-        if (csrf && csrf.value) formData.append('_glpi_csrf_token', csrf.value);
+        const csrfMeta = document.querySelector('meta[name="glpi:csrf_token"], meta[name="csrf-token"]');
+        const csrfToken = (csrf && csrf.value) || (csrfMeta && csrfMeta.content) || '';
+        if (csrfToken) formData.append('_glpi_csrf_token', csrfToken);
+        const ajaxHeaders = { 'X-Requested-With': 'XMLHttpRequest' };
+        if (csrfToken) ajaxHeaders['X-Glpi-Csrf-Token'] = csrfToken;
 
         let result = await fetchJson(endpoint('/ajax/Scan/Start'), {
             method: 'POST',
-            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            headers: ajaxHeaders,
             body: formData,
         }, state.abort.signal);
 
@@ -249,8 +253,8 @@
                 : 6;
             await sleep(delaySeconds * 1000, state.abort.signal);
             result = await fetchJson(endpoint(`/ajax/Scan/Status/${encodeURIComponent(result.token)}`), {
-                method: 'GET',
-                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                method: 'POST',
+                headers: ajaxHeaders,
             }, state.abort.signal);
             updateOverlay(current, total, upload.filename, result.status === 'pending' ? text.pending : text.clean, result.analysis_url);
         }

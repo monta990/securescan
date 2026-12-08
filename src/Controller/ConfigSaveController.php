@@ -37,6 +37,10 @@ final class ConfigSaveController extends AbstractController
         $virusTotalAutoUpload = $request->request->getInt('securescan_virustotal_auto_upload', 0) === 1 ? 1 : 0;
         $virusTotalApiKey = trim($request->request->getString('securescan_virustotal_api_key'));
         $removeVirusTotalKey = $request->request->getInt('securescan_virustotal_remove_key', 0) === 1;
+        $vtGlobalPerMinute = max(1, min(1000, $request->request->getInt('securescan_virustotal_global_per_minute', (int) ($storedConfig['securescan_virustotal_global_per_minute'] ?? 4))));
+        $vtGlobalPerDay = max(1, min(100000, $request->request->getInt('securescan_virustotal_global_per_day', (int) ($storedConfig['securescan_virustotal_global_per_day'] ?? 500))));
+        $vtUserPerMinute = max(1, min($vtGlobalPerMinute, $request->request->getInt('securescan_virustotal_user_per_minute', (int) ($storedConfig['securescan_virustotal_user_per_minute'] ?? 3))));
+        $vtUserPerDay = max(1, min($vtGlobalPerDay, $request->request->getInt('securescan_virustotal_user_per_day', (int) ($storedConfig['securescan_virustotal_user_per_day'] ?? 100))));
         if ($removeVirusTotalKey) {
             $virusTotalEnabled = 0;
             $virusTotalAutoUpload = 0;
@@ -128,6 +132,10 @@ final class ConfigSaveController extends AbstractController
                 'securescan_virustotal_api_key' => $virusTotalApiKey,
                 'securescan_virustotal_tested_hash' => $virusTotalTestedHash,
                 'securescan_virustotal_remove_key' => $removeVirusTotalKey,
+                'securescan_virustotal_global_per_minute' => $vtGlobalPerMinute,
+                'securescan_virustotal_global_per_day' => $vtGlobalPerDay,
+                'securescan_virustotal_user_per_minute' => $vtUserPerMinute,
+                'securescan_virustotal_user_per_day' => $vtUserPerDay,
             ]);
             $savedConfig = SecureScanConfig::getConfig();
             $saved = (int) ($savedConfig['securescan_enabled'] ?? -1) === $enabled
@@ -137,6 +145,10 @@ final class ConfigSaveController extends AbstractController
                 && (int) ($savedConfig['securescan_auto_update_check'] ?? 0) === $autoUpdateCheck
                 && (int) ($savedConfig['securescan_virustotal_enabled'] ?? 0) === $virusTotalEnabled
                 && (int) ($savedConfig['securescan_virustotal_auto_upload'] ?? 0) === $virusTotalAutoUpload
+                && (int) ($savedConfig['securescan_virustotal_global_per_minute'] ?? 0) === $vtGlobalPerMinute
+                && (int) ($savedConfig['securescan_virustotal_global_per_day'] ?? 0) === $vtGlobalPerDay
+                && (int) ($savedConfig['securescan_virustotal_user_per_minute'] ?? 0) === $vtUserPerMinute
+                && (int) ($savedConfig['securescan_virustotal_user_per_day'] ?? 0) === $vtUserPerDay
                 && (SecureScanConfig::getVirusTotalApiKey() !== '') === ($effectiveVirusTotalKey !== '');
         } catch (\Throwable $e) {
             \Toolbox::logDebug($e);
@@ -156,8 +168,7 @@ final class ConfigSaveController extends AbstractController
 
     private function checkAccess(): void
     {
-        // Config::checkGlobal() performs the standard right check and, on
-        // GLPI 12, the required re-authentication for sensitive configuration.
+        // Delegate the standard configuration UPDATE permission check to GLPI.
         (new \Config())->checkGlobal(UPDATE);
     }
 }

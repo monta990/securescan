@@ -25,7 +25,7 @@ use GlpiPlugin\Securescan\EngineSelector;
 
 use function Safe\define;
 
-define('PLUGIN_SECURESCAN_VERSION', '2.0.0');
+define('PLUGIN_SECURESCAN_VERSION', '2.0.1');
 define('PLUGIN_SECURESCAN_MIN_GLPI_VERSION', '11.0.7');
 define('PLUGIN_SECURESCAN_MAX_GLPI_VERSION', '12.99.99');
 define('PLUGIN_SECURESCAN_MIN_PHP_VERSION', '8.2.0');
@@ -34,16 +34,18 @@ function plugin_init_securescan(): void
 {
     global $PLUGIN_HOOKS;
 
-    // Add asynchronous VirusTotal preflight whenever VirusTotal is selected.
-    // Unknown-file submission remains controlled by its separate configuration
-    // option; even hash-only lookups must stay outside the pre-storage hook.
+    // Load the configuration once per authenticated request. Private VirusTotal
+    // job housekeeping is irrelevant when the cloud engine is not selected.
     if (Session::getLoginUserID()) {
-        VirusTotalScanController::cleanupExpiredJobsOnRequest();
         $secureScanConfig = SecureScanConfig::getConfig();
         $selectedEngine = EngineSelector::resolve($secureScanConfig);
         if ($selectedEngine === EngineSelector::VIRUSTOTAL) {
+            VirusTotalScanController::cleanupExpiredJobsOnRequest();
             $PLUGIN_HOOKS[Hooks::ADD_JAVASCRIPT]['securescan'][] = 'js/securescan-wait.js?v=' . PLUGIN_SECURESCAN_VERSION;
             $PLUGIN_HOOKS[Hooks::ADD_CSS]['securescan'][] = 'css/securescan-wait.css';
+        }
+        if (Session::haveRight('config', UPDATE)) {
+            $PLUGIN_HOOKS[Hooks::ADD_CSS]['securescan'][] = 'css/securescan-config.css';
         }
     }
 

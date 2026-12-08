@@ -1,1 +1,0 @@
-Rerun bootstrap after removing the legacy test collision.
