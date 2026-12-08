@@ -82,9 +82,7 @@ function plugin_securescan_install(): bool
     register_shutdown_function(static function (): void {
         $cacheManager = new CacheManager();
 
-        if (method_exists($cacheManager, 'resetAllCaches')) {
-            $cacheManager->resetAllCaches();
-        }
+        $cacheManager->resetAllCaches();
     });
 
     return true;
@@ -109,12 +107,19 @@ function plugin_securescan_remove_path(string $path): bool
                 return false;
             }
         }
-        return @rmdir($path) || !is_dir($path);
+        return @rmdir($path) || !plugin_securescan_is_directory($path);
     }
     if (file_exists($path)) {
         return @unlink($path) || !file_exists($path);
     }
     return true;
+}
+
+function plugin_securescan_is_directory(string $path): bool
+{
+    // Keep the post-rmdir filesystem check independent from PHPStan's flow
+    // narrowing of the earlier is_dir() branch.
+    return is_dir($path);
 }
 
 function plugin_securescan_uninstall(): bool
@@ -142,7 +147,7 @@ function plugin_securescan_uninstall(): bool
             return false;
         }
     }
-    if (is_link($cacheDirectory) || !plugin_securescan_remove_path($cacheDirectory)) {
+    if (!plugin_securescan_remove_path($cacheDirectory)) {
         return false;
     }
 
