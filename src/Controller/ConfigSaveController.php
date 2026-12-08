@@ -2,10 +2,11 @@
 
 namespace GlpiPlugin\Securescan\Controller;
 
-use GlpiPlugin\Securescan\EngineSelector;
 use Glpi\Controller\AbstractController;
-use GlpiPlugin\Securescan\Config as SecureScanConfig;
 use GlpiPlugin\Securescan\Antivirus as SecureScan;
+use GlpiPlugin\Securescan\Config as SecureScanConfig;
+use GlpiPlugin\Securescan\EngineSelector;
+use GlpiPlugin\Securescan\VirusTotal;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
