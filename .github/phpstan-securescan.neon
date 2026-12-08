@@ -4,7 +4,7 @@ includes:
 
 parameters:
     bootstrapFiles:
-        - .github/phpstan-securescan-bootstrap.php
+        - plugins/securescan/phpstan-securescan-bootstrap.php
     level: 5
     scanDirectories:
         - inc
