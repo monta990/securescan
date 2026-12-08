@@ -84,7 +84,7 @@ $checks = [
     'completed analyses do not consume pending slots' => is_string($controller) && str_contains($controller, 'completed_result') && str_contains($controller, 'completedStatus'),
     'private-job cleanup runs independently of selected engine' => is_string($setup) && strpos($setup, 'cleanupExpiredJobsOnRequest()') < strpos($setup, 'if ($selectedEngine === EngineSelector::VIRUSTOTAL)'),
     'plugin declares CSP compatibility after adapting its runtime assets' => is_string($setup) && str_contains($setup, "'csp_compliant' => true"),
-    'shared server uploads require explicit Document and target-item authorization' => is_string($controller) && str_contains($controller, 'canUseServerUpload') && str_contains($controller, "haveRight('document', CREATE)") && str_contains($controller, '$item->can($itemsId, UPDATE)'),
+    'shared server uploads require explicit Document and target-item authorization' => is_string($controller) && str_contains($controller, 'canUseServerUpload') && str_contains($controller, 'haveRight(\\Document::$rightname, CREATE)') && str_contains($controller, '$item->can($itemsId, UPDATE)'),
     'shared upload authorization runs before resolving the staged file' => is_string($controller) && $ordered($controller, 'canUseServerUpload($request)', 'resolveStagedFile($source, $filename)'),
     'cached VirusTotal verdicts bypass pending-slot reservation' => is_string($controller) && str_contains($controller, 'VirusTotal::getCachedScan($file, $submitUnknown)') && str_contains($virusTotal, 'public static function getCachedScan('),
     'cached infected and suspicious verdicts retain audit and staged-file rejection handling' => $cachedRejectionHandled,
