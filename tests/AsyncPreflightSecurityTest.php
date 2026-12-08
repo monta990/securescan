@@ -32,19 +32,31 @@ $statusPollingRequestIsPost = $statusRequestStart !== false
     && $statusRequestEnd !== false
     && str_contains(substr($javascript, $statusRequestStart, $statusRequestEnd - $statusRequestStart), "method: 'POST'");
 
+$cachedStart = strpos($controller, '$cachedResult = VirusTotal::getCachedScan($file, $submitUnknown);');
+$cachedEnd = $cachedStart === false ? false : strpos($controller, '// Reserve capacity before any possible VirusTotal submission.', $cachedStart);
+$cachedBranch = $cachedStart !== false && $cachedEnd !== false ? substr($controller, $cachedStart, $cachedEnd - $cachedStart) : '';
+$cachedRejectionHandled = str_contains($cachedBranch, "Audit::record('document_preflight'")
+    && str_contains($cachedBranch, '@unlink($file)')
+    && str_contains($cachedBranch, "'scan_verdict' => $cachedStatus");
 $writeJobStart = is_string($controller) ? strpos($controller, 'private static function writeJob(') : false;
 $writeJobEnd = $writeJobStart === false ? false : strpos($controller, 'private static function restoreStagedFile(', $writeJobStart);
 $writeJobSource = $writeJobStart !== false && $writeJobEnd !== false
     ? substr($controller, $writeJobStart, $writeJobEnd - $writeJobStart)
     : '';
 $writeJobLockStart = strpos($writeJobSource, 'flock($lock, LOCK_EX)');
-$writeJobReplace = strpos($writeJobSource, '@rename($path, $backup)');
+$writeJobBackup = strpos($writeJobSource, '@rename($path, $backup)');
+$writeJobPublish = strpos($writeJobSource, '@rename($temporary, $path)');
+$writeJobRollback = strpos($writeJobSource, '@rename($backup, $path)');
 $writeJobUnlock = strpos($writeJobSource, 'flock($lock, LOCK_UN)');
 $writeJobLockCoversReplacement = $writeJobLockStart !== false
-    && $writeJobReplace !== false
+    && $writeJobBackup !== false
+    && $writeJobPublish !== false
+    && $writeJobRollback !== false
     && $writeJobUnlock !== false
-    && $writeJobLockStart < $writeJobReplace
-    && $writeJobReplace < $writeJobUnlock;
+    && $writeJobLockStart < $writeJobBackup
+    && $writeJobBackup < $writeJobPublish
+    && $writeJobPublish < $writeJobRollback
+    && $writeJobRollback < $writeJobUnlock;
 
 
 
@@ -55,12 +67,15 @@ $checks = [
     'status route is exactly POST-only and browser polling uses POST on that route' => $statusRouteIsPostOnly && $statusPollingRequestIsPost,
     'preflight requires an authenticated GLPI session' => is_string($controller) && str_contains($controller, 'private function canUsePreflight(): bool') && str_contains($controller, 'return (int) \\Session::getLoginUserID() > 0;'),
     'pending jobs have a per-user cap and idle reclamation' => is_string($controller) && str_contains($controller, 'MAX_PENDING_JOBS_PER_USER = 5') && str_contains($controller, 'JOB_IDLE_TTL = 1800') && str_contains($controller, 'cleanupAbandonedJobsForUser'),
+    'each browser tab receives a distinct pending token' => is_string($controller) && !str_contains($controller, "return ['existing_token' => $token]") && !str_contains($controller, '$existingToken'),
+    'pending-job admission counts metadata without hashing quarantine files under the lock' => is_string($controller) && str_contains($controller, '$count++;') && !str_contains(substr($controller, strpos($controller, 'private static function countActiveJobsForUser('), strpos($controller, 'private static function resolveJobFile(') - strpos($controller, 'private static function countActiveJobsForUser(')), 'hash_file('),
     'completed analyses do not consume pending slots' => is_string($controller) && str_contains($controller, 'completed_result') && str_contains($controller, 'completedStatus'),
     'private-job cleanup runs independently of selected engine' => is_string($setup) && strpos($setup, 'cleanupExpiredJobsOnRequest()') < strpos($setup, 'if ($selectedEngine === EngineSelector::VIRUSTOTAL)'),
     'plugin declares CSP compatibility after adapting its runtime assets' => is_string($setup) && str_contains($setup, "'csp_compliant' => true"),
     'shared server uploads require explicit Document and target-item authorization' => is_string($controller) && str_contains($controller, 'canUseServerUpload') && str_contains($controller, "haveRight('document', CREATE)") && str_contains($controller, '$item->can($itemsId, UPDATE)'),
     'shared upload authorization runs before resolving the staged file' => is_string($controller) && $ordered($controller, 'canUseServerUpload($request)', 'resolveStagedFile($source, $filename)'),
-    'cached VirusTotal verdicts bypass pending-slot reservation' => is_string($controller) && str_contains($controller, '!VirusTotal::hasCachedScan($file, $submitUnknown)') && str_contains($virusTotal, 'public static function hasCachedScan('),
+    'cached VirusTotal verdicts bypass pending-slot reservation' => is_string($controller) && str_contains($controller, 'VirusTotal::getCachedScan($file, $submitUnknown)') && str_contains($virusTotal, 'public static function getCachedScan('),
+    'cached infected and suspicious verdicts retain audit and staged-file rejection handling' => $cachedRejectionHandled,
     'pending capacity is reserved before VirusTotal is contacted' => is_string($controller) && $ordered($controller, 'reservePendingJobSlot($userId, $sha256, $filename, $source)', 'VirusTotal::scanFile($file, $submitUnknown)'),
     'writeJob holds the shared jobs lock across metadata replacement' => $writeJobLockCoversReplacement,
     'pending-job cancellation is authenticated and POST-only' => is_string($controller) && str_contains($controller, "#[Route('/ajax/Scan/Cancel/{token}', name: 'securescan_scan_cancel', methods: ['POST'])]") && str_contains($controller, 'deleteJobForUser($token, (int) \\Session::getLoginUserID())'),

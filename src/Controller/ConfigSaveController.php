@@ -58,7 +58,7 @@ final class ConfigSaveController extends AbstractController
             if (!is_finite($numericValue) || floor($numericValue) !== $numericValue
                 || $numericValue < $bounds['min'] || $numericValue > $bounds['max']
             ) {
-                \\Session::addMessageAfterRedirect(
+                \Session::addMessageAfterRedirect(
                     __s('VirusTotal quota values must be whole numbers within the allowed limits.', 'securescan'),
                     false,
                     ERROR

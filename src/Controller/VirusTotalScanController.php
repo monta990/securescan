@@ -77,21 +77,29 @@ final class VirusTotalScanController extends AbstractController
                 'total' => max(0, (int) ($cachedResult['total'] ?? 0)),
             ];
             if (in_array($cachedStatus, ['infected', 'suspicious', 'not_found', 'unavailable'], true)) {
+                Audit::record('document_preflight', [
+                    'ok' => false,
+                    'status' => $cachedStatus,
+                    'scan_verdict' => $cachedStatus,
+                    'scan_evidence' => 'virustotal_' . substr($cachedResponse['evidence'], 0, 64),
+                    'providers' => ['virustotal' => $cachedResponse],
+                ], $file);
                 $cachedResponse['message'] = self::messageForStatus($cachedStatus);
+                if (in_array($cachedStatus, ['infected', 'suspicious'], true)) {
+                    @unlink($file);
+                }
             }
             return $this->json($cachedResponse);
         }
 
         // Reserve capacity before any possible VirusTotal submission.
-            // Matching pending work is reused before counting toward the cap.
-            $slot = self::reservePendingJobSlot($userId, $sha256, $filename, $source);
-            if ($slot === null) {
-                return $this->json(['status' => 'error', 'message' => __s('You already have the maximum number of pending VirusTotal analyses. Wait for one to finish before adding another file.', 'securescan')], 429);
-            }
-            // Each browser form/tab gets an independent pending-job token.
-            // The API analysis itself remains hash-scoped and can be shared.
-            $reservationToken = (string) ($slot['reservation_token'] ?? '');
+        // Each browser form/tab receives an independent job token. The remote
+        // VirusTotal analysis remains hash-scoped and may be reused by the API.
+        $slot = self::reservePendingJobSlot($userId, $sha256, $filename, $source);
+        if ($slot === null) {
+            return $this->json(['status' => 'error', 'message' => __s('You already have the maximum number of pending VirusTotal analyses. Wait for one to finish before adding another file.', 'securescan')], 429);
         }
+        $reservationToken = (string) ($slot['reservation_token'] ?? '');
 
         // Persist/release the PHP session before any outbound VirusTotal request.
         // PHP's default file-session handler locks the session until the request
@@ -539,22 +547,6 @@ final class VirusTotalScanController extends AbstractController
         try {
             self::cleanupExpiredJobs($directory);
             self::cleanupAbandonedJobsForUser($directory, $userId);
-            foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $path) {
-                if (is_link($path) || !is_file($path)) {
-                    continue;
-                }
-                $job = json_decode((string) @file_get_contents($path), true);
-                $token = basename($path, '.json');
-                if (is_array($job)
-                    && (int) ($job['user_id'] ?? -1) === $userId
-                    && hash_equals((string) ($job['sha256'] ?? ''), $sha256)
-                    && (string) ($job['filename'] ?? '') === $filename
-                    && (string) ($job['source'] ?? '') === $source
-                    && self::resolveJobFile($token) !== null
-                ) {
-                    return ['existing_token' => $token];
-                }
-            }
             $activeReservations = self::countActiveReservationsForUser($directory, $userId);
             if (self::countActiveJobsForUser($directory, $userId) + $activeReservations >= self::MAX_PENDING_JOBS_PER_USER) {
                 return null;
@@ -649,32 +641,6 @@ final class VirusTotalScanController extends AbstractController
             }
             self::cleanupExpiredJobs($directory);
             self::cleanupAbandonedJobsForUser($directory, (int) ($job['user_id'] ?? 0));
-            foreach (glob($directory . DIRECTORY_SEPARATOR . '*.json') ?: [] as $existingPath) {
-                if (is_link($existingPath) || !is_file($existingPath)) {
-                    continue;
-                }
-                $existingRaw = @file_get_contents($existingPath);
-                $existing = is_string($existingRaw) ? json_decode($existingRaw, true) : null;
-                if (!is_array($existing)) {
-                    continue;
-                }
-                $existingToken = basename($existingPath, '.json');
-                $sameJob = (int) ($existing['user_id'] ?? 0) === (int) ($job['user_id'] ?? -1)
-                    && hash_equals((string) ($existing['sha256'] ?? ''), (string) ($job['sha256'] ?? ''))
-                    && hash_equals((string) ($existing['analysis_id'] ?? ''), (string) ($job['analysis_id'] ?? ''))
-                    && (string) ($existing['filename'] ?? '') === (string) ($job['filename'] ?? '')
-                    && (string) ($existing['source'] ?? '') === (string) ($job['source'] ?? '')
-                    && time() - (int) ($existing['created_at'] ?? 0) <= self::JOB_TTL;
-                $existingFile = self::resolveJobFile($existingToken);
-                if ($sameJob && $existingFile !== null) {
-                    $existingHash = hash_file('sha256', $existingFile);
-                    if (is_string($existingHash) && hash_equals((string) $job['sha256'], $existingHash)) {
-                        self::removePendingJobSlotLocked($directory, $reservationToken);
-                        return $existingToken;
-                    }
-                }
-            }
-
             $userId = (int) ($job['user_id'] ?? 0);
             $otherReservations = self::countActiveReservationsForUser($directory, $userId, $reservationToken);
             if (self::countActiveJobsForUser($directory, $userId) + $otherReservations >= self::MAX_PENDING_JOBS_PER_USER) {
@@ -850,11 +816,7 @@ final class VirusTotalScanController extends AbstractController
             if ($lastActivity <= 0 || $now - $lastActivity > self::JOB_IDLE_TTL) {
                 continue;
             }
-            $token = basename($path, '.json');
-            $jobFile = self::resolveJobFile($token);
-            if ($jobFile !== null && !VirusTotal::hasCachedScan($jobFile, true)) {
-                $count++;
-            }
+            $count++;
         }
         return $count;
     }
