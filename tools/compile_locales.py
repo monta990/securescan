@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 import sys
 
 from babel.messages import mofile, pofile
@@ -10,6 +11,22 @@ from babel.messages import mofile, pofile
 ROOT = Path(__file__).resolve().parents[1]
 LOCALES = ROOT / "locales"
 EXPECTED = ("en_GB", "es_MX", "fr_FR", "pt_BR")
+
+
+def source_message_ids() -> set[str]:
+    """Collect literal plugin-domain gettext messages from PHP and Twig sources."""
+    pattern = re.compile(r"""__\(\s*'((?:\\.|[^'\\])*)'\s*,\s*'securescan'\s*\)""")
+    source_paths = [
+        *ROOT.glob("*.php"),
+        *(ROOT / "src").rglob("*.php"),
+        *(ROOT / "templates").rglob("*.twig"),
+    ]
+    message_ids: set[str] = set()
+    for path in source_paths:
+        source = path.read_text(encoding="utf-8")
+        for match in pattern.finditer(source):
+            message_ids.add(match.group(1).replace("\\\\", "\\").replace("\\'", "'"))
+    return message_ids
 
 
 def load_catalog(path: Path):
@@ -21,7 +38,14 @@ def main() -> int:
     catalogs = {locale: load_catalog(LOCALES / f"{locale}.po") for locale in EXPECTED}
     reference = catalogs["en_GB"]
     reference_ids = {message.id for message in reference if message.id}
+    source_ids = source_message_ids()
+    missing_source_ids = sorted(source_ids - reference_ids)
     failures: list[str] = []
+    if missing_source_ids:
+        failures.append(
+            "en_GB: source messages missing from the catalog: "
+            + repr(missing_source_ids)
+        )
 
     for locale, catalog in catalogs.items():
         ids = {message.id for message in catalog if message.id}
