@@ -50,6 +50,19 @@ rm -f "$ARCHIVE" "$ARCHIVE.sha256"
 (cd "$STAGE" && zip -qr "$ARCHIVE" securescan)
 unzip -t "$ARCHIVE" >/dev/null
 
+# GLPI must see the plugin under the exact folder name "securescan".
+# Never let the repository/release name leak into the installable ZIP path.
+ARCHIVE_ENTRIES="$(unzip -Z1 "$ARCHIVE")"
+TOP_LEVEL_ITEMS="$(printf '%s\\n' "$ARCHIVE_ENTRIES" | awk -F/ 'NF { print $1 }' | sort -u)"
+if [[ "$TOP_LEVEL_ITEMS" != "securescan" ]]; then
+    echo "Installer root must contain only securescan/, found: $TOP_LEVEL_ITEMS" >&2
+    exit 1
+fi
+if ! grep -Fxq 'securescan/setup.php' <<<"$ARCHIVE_ENTRIES"; then
+    echo "Installer is missing securescan/setup.php at the expected path." >&2
+    exit 1
+fi
+
 # The installer contains exactly one top-level folder and no development assets.
 if unzip -Z1 "$ARCHIVE" | grep -Eq '^(tests|tools|scripts|.github)(/|$)|^securescan/(tests|tools|scripts|.github)(/|$)|^securescan/HANDOFF[.]md$'; then
     echo "Development-only files leaked into the installer." >&2
