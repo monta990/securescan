@@ -41,7 +41,7 @@ jobs:
           python tools/compile_locales.py
           bash scripts/package.sh "$RUNNER_TEMP/securescan-dist"
 
-          version="$(grep -oE "PLUGIN_SECURESCAN_VERSION', '[0-9]+\\.[0-9]+\\.[0-9]+'" setup.php | grep -oE '[0-9]+\\.[0-9]+\\.[0-9]+' | head -n 1)"
+          version="$(sed -nE "s/.*PLUGIN_SECURESCAN_VERSION', '([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" setup.php | head -n 1)"
           test -n "$version"
           test "$version" = "${GITHUB_REF_NAME#v}"
           archive="$RUNNER_TEMP/securescan-dist/securescan-$version.zip"
