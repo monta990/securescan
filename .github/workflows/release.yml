@@ -8,19 +8,19 @@ permissions:
   contents: write
 
 concurrency:
-  group: securescan-release-\${{ github.event.release.tag_name }}
+  group: securescan-release-${{ github.event.release.tag_name }}
   cancel-in-progress: false
 
 jobs:
   package-and-upload:
-    name: Package \${{ github.event.release.tag_name }}
+    name: Package ${{ github.event.release.tag_name }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - name: Checkout released source
         uses: actions/checkout@v5
         with:
-          ref: \${{ github.event.release.tag_name }}
+          ref: ${{ github.event.release.tag_name }}
           persist-credentials: false
 
       - name: Set up Python
@@ -43,7 +43,7 @@ jobs:
 
           version="$(sed -n "s/.*PLUGIN_SECURESCAN_VERSION', *'\\\\([^']*\\\\)'.*/\\\\1/p" setup.php | head -n 1)"
           test -n "$version"
-          test "$version" = "\${GITHUB_REF_NAME#v}"
+          test "$version" = "${GITHUB_REF_NAME#v}"
           archive="$RUNNER_TEMP/securescan-dist/securescan-$version.zip"
           test -s "$archive"
           unzip -tq "$archive"
@@ -54,11 +54,11 @@ jobs:
 
       - name: Upload ZIP and checksum directly to GitHub Release
         env:
-          GH_TOKEN: \${{ github.token }}
-          RELEASE_TAG: \${{ github.event.release.tag_name }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          version="\${RELEASE_TAG#v}"
+          version="${RELEASE_TAG#v}"
           gh release upload "$RELEASE_TAG" \\
             "$RUNNER_TEMP/securescan-dist/securescan-$version.zip" \\
             "$RUNNER_TEMP/securescan-dist/securescan-$version.zip.sha256" \\
