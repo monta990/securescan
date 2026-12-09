@@ -49,7 +49,7 @@ $localRateLimitDoesNotIncreasePollCount = $pollCountGuardStart !== false
     && $pollCountGuardStart < $pollCountIncrementPosition
     && $pollCountIncrementPosition < $pollCountGuardEnd;
 
-$updateJobCall = strpos($controller, '$job = self::updateJob($token, static function');
+$updateJobCall = strpos($controller, '$job = self::updateJob($token, static function (array $current) use ($result,');
 $terminalCallbackEnd = $updateJobCall === false ? false : strpos($controller, "\n        });", $updateJobCall);
 $terminalResultAssignment = $updateJobCall === false
     ? false
