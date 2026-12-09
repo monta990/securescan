@@ -53,7 +53,7 @@ unzip -t "$ARCHIVE" >/dev/null
 # GLPI must see the plugin under the exact folder name "securescan".
 # Never let the repository/release name leak into the installable ZIP path.
 ARCHIVE_ENTRIES="$(unzip -Z1 "$ARCHIVE")"
-TOP_LEVEL_ITEMS="$(printf '%s\\n' "$ARCHIVE_ENTRIES" | awk -F/ 'NF { print $1 }' | sort -u)"
+TOP_LEVEL_ITEMS="$(printf '%s\n' "$ARCHIVE_ENTRIES" | awk -F/ 'NF { print $1 }' | sort -u)"
 if [[ "$TOP_LEVEL_ITEMS" != "securescan" ]]; then
     echo "Installer root must contain only securescan/, found: $TOP_LEVEL_ITEMS" >&2
     exit 1
