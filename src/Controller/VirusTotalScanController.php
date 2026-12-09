@@ -291,7 +291,7 @@ final class VirusTotalScanController extends AbstractController
         // Merge diagnostics into the latest on-disk record. If another Status
         // request saved a terminal verdict while this request was polling, keep
         // that verdict and return it instead of reviving the old pending snapshot.
-        $job = self::updateJob($token, static function (array $current) use ($result, $resultStatus, $resultEvidence, $pollWallMs, $hashCheckMs): ?array {
+        $job = self::updateJob($token, static function (array $current) use ($result, $resultEvidence, $pollWallMs, $hashCheckMs): array {
             if (self::isTerminalResult($current['completed_result'] ?? null)) {
                 return $current;
             }
@@ -1017,7 +1017,7 @@ final class VirusTotalScanController extends AbstractController
         }
 
         try {
-            if (is_link($path) || !self::isRegularFile($path)) {
+            if (self::isSymbolicLink($path) || !self::isRegularFile($path)) {
                 return null;
             }
             $raw = @file_get_contents($path);
