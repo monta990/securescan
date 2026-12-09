@@ -334,77 +334,77 @@ msgstr "Requêtes par utilisateur et par minute"
 msgid "Per-user requests per day"
 msgstr "Requêtes par utilisateur et par jour"
 msgid "Analyze every uploaded document with the selected scan engine before it is stored."
-msgstr "Analise cada documento enviado com o mecanismo de verificação selecionado antes de armazená-lo."
+msgstr "Analyse chaque document téléversé avec le moteur sélectionné avant son enregistrement."
 
 msgid "SecureScan must be re-tested after this plugin update. Run Test selected engine with the current command before uploading documents."
-msgstr "O SecureScan precisa ser testado novamente após esta atualização do plugin. Execute «Testar mecanismo selecionado» com o comando atual antes de enviar documentos."
+msgstr "SecureScan doit être testé à nouveau après cette mise à jour du plugin. Exécutez « Tester le moteur sélectionné » avec la commande actuelle avant de téléverser des documents."
 
 msgid "The saved configuration has more than one engine enabled. Select one engine and save before uploading documents."
-msgstr "A configuração salva tem mais de um mecanismo ativado. Selecione apenas um mecanismo e salve antes de enviar documentos."
+msgstr "La configuration enregistrée active plusieurs moteurs. Sélectionnez un seul moteur et enregistrez avant de téléverser des documents."
 
 msgid "Active scan engine"
-msgstr "Mecanismo de verificação ativo"
+msgstr "Moteur d’analyse actif"
 
 msgid "Disabled"
-msgstr "Desativado"
+msgstr "Désactivé"
 
 msgid "ClamAV (server)"
-msgstr "ClamAV (servidor)"
+msgstr "ClamAV (serveur)"
 
 msgid "VirusTotal (cloud)"
-msgstr "VirusTotal (nuvem)"
+msgstr "VirusTotal (cloud)"
 
 msgid "Select one engine only: ClamAV or VirusTotal. They cannot run together. Disabled turns off SecureScan scanning."
-msgstr "Selecione apenas um mecanismo: ClamAV ou VirusTotal. Eles não podem ser executados juntos. A opção Desativado interrompe a verificação do SecureScan."
+msgstr "Sélectionnez un seul moteur : ClamAV ou VirusTotal. Ils ne peuvent pas fonctionner simultanément. L’option Désactivé arrête l’analyse de SecureScan."
 
 msgid "This command is used only when ClamAV (server) is selected as the active scan engine."
-msgstr "Este comando só é usado quando ClamAV (servidor) está selecionado como mecanismo de verificação ativo."
+msgstr "Cette commande est utilisée uniquement lorsque ClamAV (serveur) est sélectionné comme moteur d’analyse actif."
 
 msgid "VirusTotal cloud engine"
-msgstr "Mecanismo de nuvem do VirusTotal"
+msgstr "Moteur cloud VirusTotal"
 
 msgid "Alternative cloud scan engine. It runs on its own instead of ClamAV."
-msgstr "Mecanismo alternativo de verificação em nuvem. Ele funciona de forma independente do ClamAV."
+msgstr "Moteur d’analyse cloud alternatif. Il fonctionne indépendamment de ClamAV."
 
 msgid "Select VirusTotal in Active scan engine to use it by itself. ClamAV will not run in this mode. Only a completed clean VirusTotal report allows the file to be stored; malicious, suspicious, missing, pending or unavailable results reject the upload."
-msgstr "Selecione VirusTotal em «Mecanismo de verificação ativo» para usá-lo sozinho. O ClamAV não será executado neste modo. O arquivo só será armazenado após um relatório completo e limpo do VirusTotal; resultados maliciosos, suspeitos, ausentes, pendentes ou indisponíveis fazem com que o envio seja rejeitado."
+msgstr "Sélectionnez VirusTotal dans « Moteur d’analyse actif » pour l’utiliser seul. ClamAV ne sera pas exécuté dans ce mode. Le fichier ne peut être enregistré qu’après réception d’un rapport VirusTotal complet et indiquant un résultat sain ; tout résultat malveillant, suspect, absent, en attente ou indisponible entraîne le rejet du téléversement."
 
 msgid "VirusTotal API key"
-msgstr "Chave de API do VirusTotal"
+msgstr "Clé API VirusTotal"
 
 msgid "An API key is configured and stored encrypted by GLPI. Leave this field blank to keep the existing key."
-msgstr "Uma chave de API está configurada e armazenada de forma criptografada pelo GLPI. Deixe este campo em branco para manter a chave existente."
+msgstr "Une clé API est configurée et stockée de manière chiffrée par GLPI. Laissez ce champ vide pour conserver la clé existante."
 
 msgid "Remove stored VirusTotal API key"
-msgstr "Remover a chave de API do VirusTotal armazenada"
+msgstr "Supprimer la clé API VirusTotal enregistrée"
 
 msgid "The API key is stored encrypted with the GLPI instance security key and is never displayed again."
-msgstr "A chave de API é armazenada de forma criptografada com a chave de segurança da instância GLPI e nunca mais será exibida."
+msgstr "La clé API est stockée de manière chiffrée avec la clé de sécurité de l’instance GLPI et ne sera plus jamais affichée."
 
 msgid "Open VirusTotal API key page"
-msgstr "Abrir a página da chave de API do VirusTotal"
+msgstr "Ouvrir la page de la clé API VirusTotal"
 
 msgid "Submit unknown files to VirusTotal automatically"
-msgstr "Enviar arquivos desconhecidos ao VirusTotal automaticamente"
+msgstr "Envoyer automatiquement les fichiers inconnus à VirusTotal"
 
 msgid "Off by default. When enabled, an unknown file up to 32 MB is submitted to VirusTotal. SecureScan keeps checking the analysis status until VirusTotal reports completion, and stores the document only after a completed clean result. Host-level request timeouts may still apply."
-msgstr "Por padrão, esta opção fica desativada. Quando ativada, arquivos desconhecidos de até 32 MB são enviados ao VirusTotal. O SecureScan continua consultando o status da análise até que o VirusTotal informe a conclusão e só armazena o documento após um resultado limpo e concluído. Os tempos limite definidos no servidor ainda podem ser aplicados."
+msgstr "Cette option est désactivée par défaut. Lorsqu’elle est activée, les fichiers inconnus jusqu’à 32 Mo sont envoyés à VirusTotal. SecureScan continue de vérifier l’état de l’analyse jusqu’à ce que VirusTotal signale son achèvement et n’enregistre le document qu’après un résultat sain et définitif. Les délais d’attente définis au niveau du serveur peuvent toujours s’appliquer."
 
 msgid "Privacy and license restrictions"
-msgstr "Restrições de privacidade e licença"
+msgstr "Restrictions de confidentialité et de licence"
 
 msgid "VirusTotal Public/Community API is limited (4 requests per minute and 500 per day) and must not be used in commercial products, services or business workflows. Use an appropriate Premium agreement for corporate production."
-msgstr "A API Pública/Community do VirusTotal é limitada a 4 solicitações por minuto e 500 por dia e não deve ser usada em produtos, serviços ou fluxos de trabalho comerciais. Para uso corporativo em produção, é necessário um contrato Premium adequado."
+msgstr "L’API publique/Community de VirusTotal est limitée à 4 requêtes par minute et 500 par jour. Elle ne doit pas être utilisée dans des produits, services ou processus commerciaux. Un contrat Premium adapté est requis pour une utilisation en production dans une entreprise."
 
 msgid "Files submitted to VirusTotal and queried indicators are added to its shared dataset and may be accessible to the security community. Never submit confidential, personal or business-sensitive documents."
-msgstr "Os arquivos enviados ao VirusTotal e os indicadores consultados são adicionados ao conjunto de dados compartilhado e podem ficar acessíveis à comunidade de segurança. Nunca envie documentos confidenciais, pessoais ou sensíveis para a empresa."
+msgstr "Les fichiers envoyés à VirusTotal et les indicateurs interrogés sont ajoutés à son jeu de données partagé et peuvent être accessibles à la communauté de la sécurité. N’envoyez jamais de documents confidentiels, personnels ou sensibles pour l’entreprise."
 
 msgid "VirusTotal API terms and limits"
-msgstr "Termos e limites da API do VirusTotal"
+msgstr "Conditions et limites de l’API VirusTotal"
 
 msgid "Test selected engine"
-msgstr "Testar mecanismo selecionado"
+msgstr "Tester le moteur sélectionné"
 
 msgid "View VirusTotal analysis"
-msgstr "Ver análise do VirusTotal"
+msgstr "Afficher l’analyse VirusTotal"
 
