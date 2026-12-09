@@ -564,10 +564,13 @@ final class VirusTotalScanController extends AbstractController
 
     /**
      * Re-check the file type after acquiring the jobs lock without relying on
-     * an earlier filesystem check; the path may have changed while waiting.
+     * cached metadata from the earlier filesystem check.
+     *
+     * @phpstan-impure
      */
     private static function isRegularFile(string $path): bool
     {
+        clearstatcache(true, $path);
         return is_file($path);
     }
 
