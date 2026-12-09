@@ -43,7 +43,11 @@ jobs:
 
           version="$(sed -nE "s/.*PLUGIN_SECURESCAN_VERSION', '([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" setup.php | head -n 1)"
           test -n "$version"
-          test "$version" = "${GITHUB_REF_NAME#v}"
+          expected_version="${GITHUB_REF_NAME#v}"
+          if [[ "$version" != "$expected_version" ]]; then
+            echo "Release tag $GITHUB_REF_NAME does not match plugin version $version." >&2
+            exit 1
+          fi
           archive="$RUNNER_TEMP/securescan-dist/securescan-$version.zip"
           test -s "$archive"
           unzip -tq "$archive"
