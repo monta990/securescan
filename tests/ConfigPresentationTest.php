@@ -33,7 +33,7 @@ $checks = [
         && str_contains($stylesheet, 'white-space: normal')
         && str_contains($stylesheet, '.securescan-root .card-title > div'),
     'Configuration CSS cache key changes when the stylesheet content changes' =>
-        str_contains($setup, "hash_file('sha256', $configStylesheet)")
+        str_contains($setup, 'hash_file(\'sha256\', $configStylesheet)')
         && str_contains($setup, "css/securescan-config.css?v=")
         && str_contains($setup, 'rawurlencode(substr($configStylesheetVersion, 0, 16))'),
 ];
