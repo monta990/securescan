@@ -127,20 +127,20 @@
                 <div class="border rounded p-3 mb-3" aria-labelledby="securescan-quota-heading">
                     <h4 class="h4 mb-2" id="securescan-quota-heading">{{ __('VirusTotal request limits', 'securescan') }}</h4>
                     <div class="form-hint mb-3">{{ __('Set the global limits to match the subscription attached to this API key. The default values match the Public/Community tier. Per-user values prevent one account from using the complete global budget.', 'securescan') }}</div>
-                    <div class="row g-3">
-                        <div class="col-md-6">
+                    <div class="row g-3 mx-0">
+                        <div class="col-12 col-lg-6">
                             <label class="form-label" for="securescan-vt-global-minute">{{ __('Global requests per minute', 'securescan') }}</label>
                             <input class="form-control" type="number" id="securescan-vt-global-minute" name="securescan_virustotal_global_per_minute" min="1" max="1000" value="{{ current_config['securescan_virustotal_global_per_minute']|default(4) }}">
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-12 col-lg-6">
                             <label class="form-label" for="securescan-vt-global-day">{{ __('Global requests per day', 'securescan') }}</label>
                             <input class="form-control" type="number" id="securescan-vt-global-day" name="securescan_virustotal_global_per_day" min="1" max="100000" value="{{ current_config['securescan_virustotal_global_per_day']|default(500) }}">
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-12 col-lg-6">
                             <label class="form-label" for="securescan-vt-user-minute">{{ __('Per-user requests per minute', 'securescan') }}</label>
                             <input class="form-control" type="number" id="securescan-vt-user-minute" name="securescan_virustotal_user_per_minute" min="1" max="1000" value="{{ current_config['securescan_virustotal_user_per_minute']|default(3) }}">
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-12 col-lg-6">
                             <label class="form-label" for="securescan-vt-user-day">{{ __('Per-user requests per day', 'securescan') }}</label>
                             <input class="form-control" type="number" id="securescan-vt-user-day" name="securescan_virustotal_user_per_day" min="1" max="100000" value="{{ current_config['securescan_virustotal_user_per_day']|default(100) }}">
                         </div>

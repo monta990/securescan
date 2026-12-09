@@ -5,17 +5,49 @@
 .container:has(> .securescan-root) {
     flex: 0 0 100%;
     width: 100%;
-    max-width: none;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 
 .securescan-root,
-.securescan-root > .card {
+.securescan-root > .card,
+.securescan-root .card-header,
+.securescan-root .card-body,
+.securescan-root .card-footer,
+.securescan-root section {
     width: 100%;
-    max-width: none;
+    max-width: 100%;
     min-width: 0;
+    box-sizing: border-box;
+}
+
+.securescan-root .row {
+    max-width: 100%;
+    margin-right: 0;
+    margin-left: 0;
+}
+
+.securescan-root .row > [class*="col-"] {
+    min-width: 0;
+    max-width: 100%;
 }
 
 .securescan-root .form-control,
 .securescan-root .form-select {
+    width: 100%;
     max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+}
+
+.securescan-root .form-hint,
+.securescan-root .alert,
+.securescan-root .card-title {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.securescan-root .card-footer {
+    flex-wrap: wrap;
 }
