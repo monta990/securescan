@@ -335,6 +335,11 @@
         const form = event.target;
         if (!(form instanceof HTMLFormElement)) return;
 
+        // GLPI reuses the Document form for updates and destructive actions.
+        // Trash, restore and permanent purge are not new uploads to scan.
+        const submitterName = event.submitter instanceof HTMLElement ? event.submitter.getAttribute('name') : '';
+        if (['delete', 'restore', 'purge'].includes(submitterName)) return;
+
         if (approvedForms.has(form)) {
             approvedForms.delete(form);
             return;

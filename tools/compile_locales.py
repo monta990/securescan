@@ -14,8 +14,8 @@ EXPECTED = ("en_GB", "es_MX", "fr_FR", "pt_BR")
 
 
 def source_message_ids() -> set[str]:
-    """Collect literal plugin-domain gettext messages from PHP and Twig sources."""
-    pattern = re.compile(r"""__\(\s*'((?:\\.|[^'\\])*)'\s*,\s*'securescan'\s*\)""")
+    """Collect literal plugin-domain gettext messages, including singular __s() calls."""
+    pattern = re.compile(r"""__(?:s)?\(\s*'((?:\\.|[^'\\])*)'\s*,\s*'securescan'\s*\)""")
     source_paths = [
         *ROOT.glob("*.php"),
         *(ROOT / "src").rglob("*.php"),

@@ -119,6 +119,13 @@ $checks = [
     'Performance diagnostics record the VirusTotal phases without storing secrets' => str_contains($controller, 'Audit::recordPerformance(') && str_contains($audit, "'type' => 'performance'"),
     'Completed analysis reference is cleared only after the job result is persisted' => str_contains($virusTotal, 'public static function completePendingAnalysis(') && $terminalResultIsPersistedBeforeClear,
     'Browser preflight also recognizes GLPI server-upload selector' => str_contains($javascript, 'select[name="upload_file"]'),
+    'GLPI trash, restore and permanent purge actions bypass VirusTotal upload preflight' =>
+        str_contains($javascript, "['delete', 'restore', 'purge'].includes(submitterName)")
+        && $ordered(
+            $javascript,
+            "if (['delete', 'restore', 'purge'].includes(submitterName)) return;",
+            'const uploads = getStagedUploads(form);'
+        ),
     'Uninstall cleanup recursively removes private quarantine files' => str_contains($uninstall, "'/virustotal-jobs'") && str_contains($uninstall, 'plugin_securescan_remove_path($path)') && str_contains($uninstall, 'plugin_securescan_remove_path($cacheDirectory)'),
     'Abandoned private jobs are reclaimed after inactivity' => str_contains($controller, 'JOB_IDLE_TTL = 1800') && str_contains($controller, 'cleanupAbandonedJobsForUser('),
     'Authenticated users can cancel their own pending jobs' => str_contains($controller, 'deleteJobForUser($token, (int) \\Session::getLoginUserID())') && str_contains($controller, 'securescan_scan_cancel'),
