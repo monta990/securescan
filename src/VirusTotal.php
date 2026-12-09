@@ -93,22 +93,23 @@ final class VirusTotal
         $canSubmitUnknown = $submitUnknown
             && is_int($fileSize)
             && $fileSize <= self::MAX_UPLOAD_BYTES;
+
+        // A saved analysis is authoritative over an older negative-cache entry.
+        // The user may have disabled auto-upload since the analysis was submitted;
+        // that must not hide the analysis that is already in progress.
+        $analysisId = self::readPendingAnalysisId($sha256);
+        if ($analysisId !== null) {
+            $pending = self::pollAnalysis($sha256, $analysisId);
+            $pending['timings'] = array_merge($timings, $pending['timings'] ?? []);
+            return $pending;
+        }
+
         if (!$canSubmitUnknown) {
             $notFound = self::readNotFoundScan($sha256, $apiKey);
             if ($notFound !== null) {
                 $notFound['timings'] = array_merge($timings, ['negative_cache_hit' => 1]);
                 return $notFound;
             }
-        }
-
-        // Reuse a known analysis before asking for a file report. This avoids
-        // spending a normal file-report lookup for every retry and, importantly,
-        // lets a direct GLPI retry complete as soon as the existing analysis ends.
-        $analysisId = self::readPendingAnalysisId($sha256);
-        if ($analysisId !== null) {
-            $pending = self::pollAnalysis($sha256, $analysisId);
-            $pending['timings'] = array_merge($timings, $pending['timings'] ?? []);
-            return $pending;
         }
 
         $response = self::request('GET', '/files/' . $sha256, $apiKey);
@@ -368,6 +369,21 @@ final class VirusTotal
         // consuming the Public API's normal file-report quota. Keep transient
         // responses retryable; never interpret them as a completed clean scan.
         $evidence = self::responseEvidence($response, 'analysis_request_failed');
+        if ($evidence === 'local_limiter_storage_error') {
+            // Keep quota-ledger failures fail-closed, but do not turn a broken
+            // local ledger into a fake 429/pending loop. The controller persists
+            // this terminal unavailable result before clearing the pending ID.
+            return self::withReportUrl(array_merge(self::baseResult($sha256, 'unavailable', $evidence, $httpStatus), [
+                'analysis_id' => $analysisId,
+                'timings' => [
+                    'analysis_poll_ms' => max(0, (int) ($response['duration_ms'] ?? 0)),
+                    'analysis_connect_ms' => max(0, (int) ($response['connect_ms'] ?? 0)),
+                    'analysis_tls_ms' => max(0, (int) ($response['tls_ms'] ?? 0)),
+                    'analysis_first_byte_ms' => max(0, (int) ($response['first_byte_ms'] ?? 0)),
+                ],
+            ]));
+        }
+
         if ($httpStatus === 404 || $httpStatus === 429 || $httpStatus >= 500 || $httpStatus === 0) {
             $retryAfter = $httpStatus === 429
                 ? max(1, (int) ($response['retry_after'] ?? 30))
