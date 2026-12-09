@@ -5,8 +5,9 @@ declare(strict_types=1);
 $root = dirname(__DIR__);
 $template = file_get_contents($root . '/templates/config.html.twig');
 $stylesheet = file_get_contents($root . '/public/css/securescan-config.css');
+$setup = file_get_contents($root . '/setup.php');
 
-if (!is_string($template) || !is_string($stylesheet)) {
+if (!is_string($template) || !is_string($stylesheet) || !is_string($setup)) {
     fwrite(STDERR, "FAIL: configuration presentation sources must be readable\n");
     exit(1);
 }
@@ -31,6 +32,10 @@ $checks = [
         str_contains($stylesheet, 'overflow-wrap: anywhere')
         && str_contains($stylesheet, 'white-space: normal')
         && str_contains($stylesheet, '.securescan-root .card-title > div'),
+    'Configuration CSS cache key changes when the stylesheet content changes' =>
+        str_contains($setup, "hash_file('sha256', $configStylesheet)")
+        && str_contains($setup, "css/securescan-config.css?v=")
+        && str_contains($setup, 'rawurlencode(substr($configStylesheetVersion, 0, 16))'),
 ];
 
 $failures = [];

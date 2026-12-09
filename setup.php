@@ -45,7 +45,11 @@ function plugin_init_securescan(): void
             $PLUGIN_HOOKS[Hooks::ADD_CSS]['securescan'][] = 'css/securescan-wait.css';
         }
         if (Session::haveRight(\Config::$rightname, UPDATE)) {
-            $PLUGIN_HOOKS[Hooks::ADD_CSS]['securescan'][] = 'css/securescan-config.css';
+            $configStylesheet = __DIR__ . '/public/css/securescan-config.css';
+            $configStylesheetVersion = is_file($configStylesheet)
+                ? (hash_file('sha256', $configStylesheet) ?: PLUGIN_SECURESCAN_VERSION)
+                : PLUGIN_SECURESCAN_VERSION;
+            $PLUGIN_HOOKS[Hooks::ADD_CSS]['securescan'][] = 'css/securescan-config.css?v=' . rawurlencode(substr($configStylesheetVersion, 0, 16));
         }
     }
 
