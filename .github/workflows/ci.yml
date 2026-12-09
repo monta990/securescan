@@ -163,11 +163,11 @@ jobs:
           test "$(unzip -Z1 "$archive" | cut -d/ -f1 | sort -u)" = "securescan"
           test "$(find "$RUNNER_TEMP/securescan-dist" -maxdepth 1 -type f | wc -l)" -eq 2
 
-      # GitHub Actions artifacts are ZIP-wrapped downloads. The directly installable ZIP is attached by release.yml.
-      - name: Upload final installable ZIP only
-        uses: actions/upload-artifact@v6
+      # Upload the single installable ZIP as-is; do not wrap it in another ZIP.
+      - name: Upload final installable ZIP without wrapping
+        uses: actions/upload-artifact@v7
         with:
-          name: securescan-installation-zip
           path: ${{ runner.temp }}/securescan-dist/securescan-*.zip
           if-no-files-found: error
           retention-days: 14
+          archive: false
