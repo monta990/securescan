@@ -250,6 +250,13 @@
         const targetItemsId = form.querySelector('[name="items_id"]');
         if (targetItemtype && targetItemtype.value) formData.append('target_itemtype', targetItemtype.value);
         if (targetItemsId && targetItemsId.value) formData.append('target_items_id', targetItemsId.value);
+        // GLPI exposes current_filepath only while editing an existing Document.
+        // Pass its ID so the server can require UPDATE rather than CREATE.
+        const documentId = form.querySelector('input[name="id"]');
+        const currentFilepath = form.querySelector('input[name="current_filepath"]');
+        if (documentId && currentFilepath && currentFilepath.value && Number(documentId.value) > 0) {
+            formData.append('existing_document_id', String(Number(documentId.value)));
+        }
         const csrf = form.querySelector('input[name="_glpi_csrf_token"]')
             || document.querySelector('input[name="_glpi_csrf_token"]');
         const csrfMeta = document.querySelector('meta[name="glpi:csrf_token"], meta[name="csrf-token"]');
@@ -295,7 +302,7 @@
                 if (error && error.name === 'AbortError') throw error;
                 const retryable = error && (
                     error.retryable === true
-                    || /HTTP (?:408|425|429|5\\d\\d)\\b/.test(error.message || '')
+                    || /HTTP (?:408|425|429|5\d\d)\b/.test(error.message || '')
                     || /Failed to fetch|NetworkError|Load failed/i.test(error.message || '')
                 );
                 if (!retryable) throw error;
