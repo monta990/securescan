@@ -1,51 +1,108 @@
-/* SecureScan configuration layout; selectors are scoped to the plugin tab. */
-[class*="col-"]:has(> .securescan-root),
-.tab-content:has(> .tab-pane > .securescan-root),
-.tab-pane:has(> .securescan-root),
-.container:has(> .securescan-root) {
-    flex: 0 0 100%;
-    width: 100%;
+/* Bound the GLPI Bootstrap tab/grid ancestors that host this plugin.
+   The parent grid must be shrinkable before a 100%-wide card can fit it. */
+.tab-content:has(.securescan-root),
+.tab-pane:has(.securescan-root),
+.row:has(.securescan-root),
+[class*="col-"]:has(.securescan-root) {
+    min-width: 0 !important;
     max-width: 100%;
-    min-width: 0;
     box-sizing: border-box;
 }
 
-.securescan-root,
+.tab-content:has(.securescan-root) {
+    width: 100%;
+}
+
+.tab-pane:has(.securescan-root) {
+    width: 100%;
+    min-width: 0 !important;
+    overflow-x: clip;
+}
+
+.row:has(.securescan-root) {
+    --bs-gutter-x: 0;
+    --tblr-gutter-x: 0;
+    margin-right: 0 !important;
+    margin-left: 0 !important;
+}
+
+.row:has(.securescan-root) > [class*="col-"] {
+    min-width: 0 !important;
+    max-width: 100%;
+}
+
+.securescan-root {
+    display: block;
+    flex: 1 1 0%;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0 !important;
+    overflow-x: clip;
+    overflow-wrap: anywhere;
+    box-sizing: border-box;
+}
+
+.securescan-root *,
+.securescan-root *::before,
+.securescan-root *::after {
+    box-sizing: border-box;
+}
+
 .securescan-root > .card,
 .securescan-root .card-header,
 .securescan-root .card-body,
 .securescan-root .card-footer,
-.securescan-root section {
+.securescan-root section,
+.securescan-root form {
     width: 100%;
     max-width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
+    min-width: 0 !important;
 }
 
 .securescan-root .row {
+    width: 100%;
     max-width: 100%;
-    margin-right: 0;
-    margin-left: 0;
+    min-width: 0;
+    margin-right: 0 !important;
+    margin-left: 0 !important;
 }
 
 .securescan-root .row > [class*="col-"] {
-    min-width: 0;
+    min-width: 0 !important;
     max-width: 100%;
 }
 
 .securescan-root .form-control,
 .securescan-root .form-select {
+    display: block;
     width: 100%;
     max-width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
+    min-width: 0 !important;
 }
 
 .securescan-root .form-hint,
 .securescan-root .alert,
-.securescan-root .card-title {
-    min-width: 0;
+.securescan-root .card-title,
+.securescan-root .card-title > div,
+.securescan-root label,
+.securescan-root li {
+    min-width: 0 !important;
+    max-width: 100%;
+    white-space: normal;
     overflow-wrap: anywhere;
+    word-break: normal;
+}
+
+.securescan-root .card-title {
+    flex-wrap: wrap;
+}
+
+.securescan-root .card-title > div {
+    flex: 1 1 0%;
+}
+
+.securescan-root .alert {
+    flex-wrap: wrap;
 }
 
 .securescan-root .card-footer {
