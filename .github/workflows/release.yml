@@ -1,0 +1,65 @@
+name: Publish SecureScan ZIP to GitHub Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: securescan-release-\${{ github.event.release.tag_name }}
+  cancel-in-progress: false
+
+jobs:
+  package-and-upload:
+    name: Package \${{ github.event.release.tag_name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout released source
+        uses: actions/checkout@v5
+        with:
+          ref: \${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.x'
+
+      - name: Install ZIP tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip unzip
+
+      - name: Build and validate final installable ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check 'Babel==2.18.0'
+          python tools/compile_locales.py
+          bash scripts/package.sh "$RUNNER_TEMP/securescan-dist"
+
+          version="$(sed -n "s/.*PLUGIN_SECURESCAN_VERSION', *'\\\\([^']*\\\\)'.*/\\\\1/p" setup.php | head -n 1)"
+          test -n "$version"
+          test "$version" = "\${GITHUB_REF_NAME#v}"
+          archive="$RUNNER_TEMP/securescan-dist/securescan-$version.zip"
+          test -s "$archive"
+          unzip -tq "$archive"
+          test "$(unzip -Z1 "$archive" | grep -c '^securescan/setup.php$')" -eq 1
+          test "$(unzip -Z1 "$archive" | cut -d/ -f1 | sort -u)" = "securescan"
+          (cd "$(dirname "$archive")" && sha256sum "$(basename "$archive")" > "$(basename "$archive").sha256")
+          (cd "$(dirname "$archive")" && sha256sum --check "$(basename "$archive").sha256")
+
+      - name: Upload ZIP and checksum directly to GitHub Release
+        env:
+          GH_TOKEN: \${{ github.token }}
+          RELEASE_TAG: \${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          version="\${RELEASE_TAG#v}"
+          gh release upload "$RELEASE_TAG" \\
+            "$RUNNER_TEMP/securescan-dist/securescan-$version.zip" \\
+            "$RUNNER_TEMP/securescan-dist/securescan-$version.zip.sha256" \\
+            --clobber
