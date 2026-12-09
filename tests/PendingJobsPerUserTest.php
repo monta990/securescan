@@ -113,7 +113,11 @@ namespace {
     $idleJob = is_string($tokens[2]) ? $read->invoke(null, $tokens[2]) : null;
     if (is_array($idleJob)) {
         $idleJob['last_activity_at'] = time() - $idleTtl - 60;
-        $idleSaved = $write->invoke(null, $tokens[2], $idleJob);
+        // writeJob() deliberately keeps activity timestamps monotonic, so seed
+        // this stale persisted fixture directly to model an abandoned browser.
+        $idleJobPath = $base . '/securescan/virustotal-jobs/' . $tokens[2] . '.json';
+        $idleJson = json_encode($idleJob, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);
+        $idleSaved = @file_put_contents($idleJobPath, $idleJson, LOCK_EX) === strlen($idleJson);
     } else {
         $idleSaved = false;
     }
