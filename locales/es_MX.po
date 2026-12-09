@@ -407,4 +407,141 @@ msgstr "Probar el motor seleccionado"
 
 msgid "View VirusTotal analysis"
 msgstr "Ver análisis de VirusTotal"
+msgid "Configure and test a VirusTotal API key before enabling VirusTotal."
+msgstr "Configura y prueba una clave API de VirusTotal antes de habilitar VirusTotal."
+
+msgid "Enter a new VirusTotal API key or select remove API key, not both."
+msgstr "Introduce una nueva clave API de VirusTotal o selecciona eliminar la clave API, pero no ambas opciones."
+
+msgid "Enter a valid-looking VirusTotal API key before testing the connection."
+msgstr "Introduce una clave API de VirusTotal con un formato válido antes de probar la conexión."
+
+msgid "Run Test selected engine successfully for the current command before enabling scanning."
+msgstr "Ejecuta correctamente «Probar el motor seleccionado» con el comando actual antes de habilitar el análisis."
+
+msgid "SecureScan could not recover the protected temporary copy. Select the file again and retry."
+msgstr "SecureScan no pudo recuperar la copia temporal protegida. Selecciona el archivo nuevamente e inténtalo otra vez."
+
+msgid "SecureScan could not refresh the pending analysis. Retry the status check; the file has not been stored."
+msgstr "SecureScan no pudo actualizar el análisis pendiente. Vuelve a consultar el estado; el archivo no se ha almacenado."
+
+msgid "SecureScan could not remove the protected analysis files. Retry cancellation."
+msgstr "SecureScan no pudo eliminar los archivos protegidos del análisis. Vuelve a intentar la cancelación."
+
+msgid "SecureScan could not save the analysis state. Retry the status check; the file has not been stored."
+msgstr "SecureScan no pudo guardar el estado del análisis. Vuelve a consultar el estado; el archivo no se ha almacenado."
+
+msgid "SecureScan could not save the pending analysis reference. The file was not stored."
+msgstr "SecureScan no pudo guardar la referencia del análisis pendiente. El archivo no se almacenó."
+
+msgid "SecureScan is misconfigured: select either ClamAV or VirusTotal, not both."
+msgstr "SecureScan está mal configurado: selecciona ClamAV o VirusTotal, pero no ambos."
+
+msgid "Select ClamAV or VirusTotal as the active engine before running a test."
+msgstr "Selecciona ClamAV o VirusTotal como motor activo antes de ejecutar una prueba."
+
+msgid "Submit this document through the GLPI web interface so SecureScan can complete the VirusTotal preflight. Direct API uploads require an approved scan first."
+msgstr "Envía este documento desde la interfaz web de GLPI para que SecureScan pueda completar la verificación previa de VirusTotal. Las cargas directas mediante API requieren primero un análisis aprobado."
+
+msgid "Test the current VirusTotal API key successfully before enabling VirusTotal."
+msgstr "Prueba correctamente la clave API actual de VirusTotal antes de habilitarlo."
+
+msgid "The PHP cURL extension is required for VirusTotal API requests."
+msgstr "Se requiere la extensión cURL de PHP para realizar solicitudes a la API de VirusTotal."
+
+msgid "The VirusTotal API key format is invalid."
+msgstr "El formato de la clave API de VirusTotal no es válido."
+
+msgid "The antivirus test failed."
+msgstr "La prueba del antivirus falló."
+
+msgid "The pending analysis has expired. Re-select the file to start again."
+msgstr "El análisis pendiente caducó. Selecciona nuevamente el archivo para comenzar otra vez."
+
+msgid "The protected file copy changed during scanning. Select the file again and retry."
+msgstr "La copia protegida del archivo cambió durante el análisis. Selecciona el archivo nuevamente e inténtalo otra vez."
+
+msgid "The staged upload could not be fingerprinted safely."
+msgstr "No se pudo calcular de forma segura la huella digital del archivo temporal cargado."
+
+msgid "The staged upload could not be found. Re-select the file and try again."
+msgstr "No se encontró el archivo temporal de carga. Vuelve a seleccionar el archivo e inténtalo de nuevo."
+
+msgid "VirusTotal accepted the API key and the connection test succeeded."
+msgstr "VirusTotal aceptó la clave API y la prueba de conexión se completó correctamente."
+
+msgid "VirusTotal approved the file. SecureScan is restoring it to GLPI temporary storage before continuing."
+msgstr "VirusTotal aprobó el archivo. SecureScan lo está restaurando al almacenamiento temporal de GLPI antes de continuar."
+
+msgid "VirusTotal connection could not be verified. Check outbound HTTPS connectivity and the API response."
+msgstr "No se pudo verificar la conexión con VirusTotal. Comprueba la conectividad HTTPS saliente y la respuesta de la API."
+
+msgid "VirusTotal connection succeeded, but its configuration could not be saved."
+msgstr "La conexión con VirusTotal se realizó correctamente, pero no fue posible guardar su configuración."
+
+msgid "VirusTotal could not complete the scan because of an API, quota or network error. The file was rejected."
+msgstr "VirusTotal no pudo completar el análisis debido a un error de API, cuota o red. El archivo fue rechazado."
+
+msgid "VirusTotal could not verify the file. SecureScan rejected the upload."
+msgstr "VirusTotal no pudo verificar el archivo. SecureScan rechazó la carga."
+
+msgid "VirusTotal detected malicious content. SecureScan rejected the file."
+msgstr "VirusTotal detectó contenido malicioso. SecureScan rechazó el archivo."
+
+msgid "VirusTotal did not return a valid analysis reference."
+msgstr "VirusTotal no devolvió una referencia de análisis válida."
+
+msgid "VirusTotal has no completed report for this file. The file was not stored."
+msgstr "VirusTotal no tiene un informe completo para este archivo. El archivo no se almacenó."
+
+msgid "VirusTotal has no completed report for this file. The file was rejected. Enable automatic submission or retry after the file has been analyzed."
+msgstr "VirusTotal no tiene un informe completo para este archivo. El archivo fue rechazado. Habilita el envío automático o vuelve a intentarlo después de que se analice el archivo."
+
+msgid "VirusTotal is analyzing the file. You can continue using GLPI in other tabs; this page will resume the upload when the analysis is complete."
+msgstr "VirusTotal está analizando el archivo. Puedes seguir utilizando GLPI en otras pestañas; esta página reanudará la carga cuando termine el análisis."
+
+msgid "VirusTotal is not the selected SecureScan engine."
+msgstr "VirusTotal no es el motor seleccionado en SecureScan."
+
+msgid "VirusTotal is still analyzing this file. Submit it through the GLPI web interface to resume the asynchronous scan; the file was not stored."
+msgstr "VirusTotal todavía está analizando este archivo. Envíalo desde la interfaz web de GLPI para reanudar el análisis asíncrono; el archivo no se almacenó."
+
+msgid "VirusTotal is still analyzing this file. The file was not stored. Wait for the analysis to finish, then retry the upload; SecureScan will reuse the existing VirusTotal analysis instead of submitting the file again."
+msgstr "VirusTotal todavía está analizando este archivo. El archivo no se almacenó. Espera a que termine el análisis y vuelve a cargarlo; SecureScan reutilizará el análisis existente de VirusTotal en lugar de enviar el archivo otra vez."
+
+msgid "VirusTotal marked the file as suspicious. SecureScan rejected the file."
+msgstr "VirusTotal marcó el archivo como sospechoso. SecureScan lo rechazó."
+
+msgid "VirusTotal quota values must be whole numbers within the allowed limits."
+msgstr "Los valores de cuota de VirusTotal deben ser números enteros dentro de los límites permitidos."
+
+msgid "VirusTotal rate limit reached. Wait before testing again; the API key was not verified."
+msgstr "Se alcanzó el límite de solicitudes de VirusTotal. Espera antes de volver a probar; la clave API no fue verificada."
+
+msgid "VirusTotal rejected the API key. Check the key and its API permissions."
+msgstr "VirusTotal rechazó la clave API. Comprueba la clave y sus permisos de API."
+
+msgid "VirusTotal reported malicious detections. SecureScan rejected the uploaded file."
+msgstr "VirusTotal informó detecciones maliciosas. SecureScan rechazó el archivo cargado."
+
+msgid "VirusTotal reported suspicious detections. SecureScan rejected the uploaded file."
+msgstr "VirusTotal informó detecciones sospechosas. SecureScan rechazó el archivo cargado."
+
+msgid "VirusTotal returned a clean report. The file is approved."
+msgstr "VirusTotal devolvió un informe limpio. El archivo está aprobado."
+
+msgid "VirusTotal test succeeded. VirusTotal is now the only active engine; ClamAV is disabled."
+msgstr "La prueba de VirusTotal fue exitosa. Ahora VirusTotal es el único motor activo; ClamAV está deshabilitado."
+
+msgid "VirusTotal was tested, but SecureScan could not store its key securely or activate it as the only engine."
+msgstr "VirusTotal fue probado, pero SecureScan no pudo guardar su clave de forma segura ni activarlo como único motor."
+
+msgid "You already have the maximum number of pending VirusTotal analyses. Wait for one to finish before adding another file."
+msgstr "Ya tienes el número máximo de análisis pendientes de VirusTotal. Espera a que termine uno antes de agregar otro archivo."
+
+msgid "You do not have permission to check this analysis."
+msgstr "No tienes permiso para consultar este análisis."
+
+msgid "You do not have permission to scan document uploads."
+msgstr "No tienes permiso para analizar documentos cargados."
 
