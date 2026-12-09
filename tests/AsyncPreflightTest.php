@@ -34,14 +34,56 @@ $statusMethodOffset = strpos($controller, 'public function status(');
 $scanFileStart = strpos($virusTotal, 'public static function scanFile(');
 $getApprovedStart = strpos($virusTotal, 'public static function getApprovedScan(', $scanFileStart === false ? 0 : $scanFileStart);
 $scanFileSource = $scanFileStart !== false && $getApprovedStart !== false ? substr($virusTotal, $scanFileStart, $getApprovedStart - $scanFileStart) : '';
-$terminalResultAssignment = strpos($controller, '$job[\'completed_result\'] = $result;');
-$terminalResultWrite = $terminalResultAssignment === false ? false : strpos($controller, 'self::writeJob($token, $job)', $terminalResultAssignment);
-$terminalAnalysisClear = $terminalResultWrite === false ? false : strpos($controller, 'VirusTotal::completePendingAnalysis(', $terminalResultWrite);
-$terminalResultIsPersistedBeforeClear = $terminalResultAssignment !== false
-    && $terminalResultWrite !== false
+$pollCountGuard = "if (!in_array(\$resultEvidence, ['local_rate_limit', 'local_limiter_storage_error'], true))";
+$pollCountIncrement = "\$current['poll_count'] = max(0, (int) (\$current['poll_count'] ?? 0)) + 1;";
+$pollCountGuardStart = strpos($controller, $pollCountGuard);
+$pollCountIncrementPosition = $pollCountGuardStart === false
+    ? false
+    : strpos($controller, $pollCountIncrement, $pollCountGuardStart);
+$pollCountGuardEnd = $pollCountGuardStart === false
+    ? false
+    : strpos($controller, "\n            }", $pollCountGuardStart);
+$localRateLimitDoesNotIncreasePollCount = $pollCountGuardStart !== false
+    && $pollCountIncrementPosition !== false
+    && $pollCountGuardEnd !== false
+    && $pollCountGuardStart < $pollCountIncrementPosition
+    && $pollCountIncrementPosition < $pollCountGuardEnd;
+
+$updateJobCall = strpos($controller, '$job = self::updateJob($token, static function');
+$terminalCallbackEnd = $updateJobCall === false ? false : strpos($controller, "\n        });", $updateJobCall);
+$terminalResultAssignment = $updateJobCall === false
+    ? false
+    : strpos($controller, "\$current['completed_result'] = \$result;", $updateJobCall);
+$terminalAssignmentIsInsideUpdate = $terminalResultAssignment !== false
+    && $terminalCallbackEnd !== false
+    && $updateJobCall < $terminalResultAssignment
+    && $terminalResultAssignment < $terminalCallbackEnd;
+$updateJobFailureGuard = $terminalCallbackEnd === false
+    ? false
+    : strpos($controller, 'if ($job === null)', $terminalCallbackEnd);
+$terminalAnalysisClear = $updateJobFailureGuard === false
+    ? false
+    : strpos($controller, 'VirusTotal::completePendingAnalysis(', $updateJobFailureGuard);
+$updateJobDefinitionStart = strpos($controller, 'private static function updateJob(');
+$updateJobDefinitionEnd = $updateJobDefinitionStart === false
+    ? false
+    : strpos($controller, 'private static function isTerminalResult(', $updateJobDefinitionStart);
+$updateJobSource = $updateJobDefinitionStart !== false && $updateJobDefinitionEnd !== false
+    ? substr($controller, $updateJobDefinitionStart, $updateJobDefinitionEnd - $updateJobDefinitionStart)
+    : '';
+$updateJobAtomicPublish = strpos($updateJobSource, '@rename($temporary, $path)');
+$updateJobSuccessReturn = $updateJobAtomicPublish === false
+    ? false
+    : strpos($updateJobSource, 'return $updated;', $updateJobAtomicPublish);
+$updateJobPersistsAtomically = $updateJobAtomicPublish !== false
+    && $updateJobSuccessReturn !== false
+    && $updateJobAtomicPublish < $updateJobSuccessReturn;
+$terminalResultIsPersistedBeforeClear = $terminalAssignmentIsInsideUpdate
+    && $updateJobPersistsAtomically
+    && $updateJobFailureGuard !== false
     && $terminalAnalysisClear !== false
-    && $terminalResultAssignment < $terminalResultWrite
-    && $terminalResultWrite < $terminalAnalysisClear;
+    && $updateJobCall < $updateJobFailureGuard
+    && $updateJobFailureGuard < $terminalAnalysisClear;
 
 $checks = [
     'VirusTotal API client contains no blocking sleep loop' => !str_contains($virusTotal, 'sleep('),
@@ -69,7 +111,7 @@ $checks = [
     'Staged filenames permit Unicode and spaces while rejecting path characters' => str_contains($controller, 'private static function isSafeStagedFilename(') && str_contains($controller, 'str_starts_with($path, rtrim($base, DIRECTORY_SEPARATOR)'),
     'Missing staged files create an explicit audit event' => str_contains($controller, "Audit::recordPreflightFailure('staged_file_not_found'") && str_contains($audit, 'public static function recordPreflightFailure('),
     'Fast initial polling checks at two and eight seconds before limiter backoff' => str_contains($controller, '$response[\'retry_after\'] = 2') && str_contains($controller, '$successfulPolls <= 1 ? 6 : 15') && str_contains($javascript, ': 6;'),
-    'Local rate-limit denials do not inflate upstream poll count' => str_contains($controller, "\$result['evidence'] ?? '') !== 'local_rate_limit'"),
+    'Local rate-limit denials do not inflate upstream poll count' => $localRateLimitDoesNotIncreasePollCount,
     'Every VirusTotal API call is rate-limited while quota-exempt calls avoid daily quota' => str_contains($virusTotal, 'reserveApiRequest(!$quotaExempt)') && str_contains($virusTotal, 'str_starts_with(') && str_contains($virusTotal, '/analyses/') && str_contains($virusTotal, 'POST /files'),
     'Rate-limit state is shared across all API calls and jobs' => str_contains($virusTotal, 'VirusTotalRequestLimiter::defer($directory, $seconds)') && str_contains($limiter, 'public static function reserve('),
     'VirusTotal Retry-After response header is parsed and honored' => str_contains($virusTotal, 'CURLOPT_HEADERFUNCTION') && str_contains($virusTotal, 'parseRetryAfterHeader($retryAfterHeader)'),
