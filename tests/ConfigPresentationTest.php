@@ -17,11 +17,20 @@ $checks = [
     'Quota fields stack on narrow screens and use two columns only on large screens' =>
         substr_count($template, 'class="col-12 col-lg-6"') === 4
         && !str_contains($template, 'class="col-md-6"'),
-    'Configuration containers are bounded to the available width' =>
-        str_contains($stylesheet, 'max-width: 100%')
-        && str_contains($stylesheet, 'min-width: 0'),
-    'Long configuration text can wrap instead of widening the page' =>
-        str_contains($stylesheet, 'overflow-wrap: anywhere'),
+    'GLPI tab, Bootstrap row and column ancestors can shrink around SecureScan' =>
+        str_contains($stylesheet, '.tab-content:has(.securescan-root)')
+        && str_contains($stylesheet, '.tab-pane:has(.securescan-root)')
+        && str_contains($stylesheet, '.row:has(.securescan-root)')
+        && str_contains($stylesheet, '[class*="col-"]:has(.securescan-root)')
+        && str_contains($stylesheet, 'min-width: 0 !important'),
+    'The root card and form are bounded to the available tab width' =>
+        str_contains($stylesheet, '.securescan-root')
+        && str_contains($stylesheet, '.securescan-root form')
+        && str_contains($stylesheet, 'max-width: 100%'),
+    'Long text and flex content wrap without widening the page' =>
+        str_contains($stylesheet, 'overflow-wrap: anywhere')
+        && str_contains($stylesheet, 'white-space: normal')
+        && str_contains($stylesheet, '.securescan-root .card-title > div'),
 ];
 
 $failures = [];
