@@ -166,7 +166,7 @@ jobs:
       - name: Upload final installable ZIP only
         uses: actions/upload-artifact@v6
         with:
-          name: securescan-2.0.1-installable
+          name: securescan-installation-zip
           path: ${{ runner.temp }}/securescan-dist/securescan-*.zip
           if-no-files-found: error
           retention-days: 14
