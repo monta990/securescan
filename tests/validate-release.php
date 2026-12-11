@@ -49,8 +49,58 @@ libxml_clear_errors();
 if ($manifest === false) {
     $errors[] = 'plugin.xml is not well-formed XML.';
 } else {
+    $expectedElements = [
+        'name',
+        'key',
+        'state',
+        'logo',
+        'description',
+        'homepage',
+        'download',
+        'issues',
+        'readme',
+        'authors',
+        'versions',
+        'langs',
+        'license',
+        'tags',
+        'screenshots',
+    ];
+    $actualElements = [];
+    foreach ($manifest->children() as $element => $value) {
+        $actualElements[] = $element;
+    }
+    if ($actualElements !== $expectedElements) {
+        $errors[] = 'plugin.xml catalog elements are missing or out of order.';
+    }
+
     if ((string) ($manifest->key ?? '') !== 'securescan' || (string) ($manifest->state ?? '') !== 'stable') {
         $errors[] = 'plugin.xml key or state does not match the plugin identity.';
+    }
+
+    foreach (['short', 'long'] as $section) {
+        foreach (['en', 'es'] as $language) {
+            if (!isset($manifest->description->{$section}->{$language})
+                || trim((string) $manifest->description->{$section}->{$language}) === ''
+            ) {
+                $errors[] = "plugin.xml {$section} description is missing for {$language}.";
+            }
+        }
+    }
+
+    if (!isset($manifest->authors->author) || count($manifest->authors->author) < 1) {
+        $errors[] = 'plugin.xml must declare at least one author.';
+    }
+    if (trim((string) ($manifest->license ?? '')) !== 'GPLv3+') {
+        $errors[] = 'plugin.xml license must be GPLv3+.';
+    }
+    foreach (['en', 'es'] as $language) {
+        if (!isset($manifest->tags->{$language}->tag) || count($manifest->tags->{$language}->tag) < 1) {
+            $errors[] = "plugin.xml must declare at least one {$language} tag.";
+        }
+    }
+    if (!isset($manifest->screenshots->screenshot) || count($manifest->screenshots->screenshot) < 1) {
+        $errors[] = 'plugin.xml must declare at least one screenshot.';
     }
 
     $versions = $manifest->versions->version ?? [];
@@ -125,4 +175,4 @@ if ($errors !== []) {
     exit(1);
 }
 
-fwrite(STDOUT, "PASS: dynamic release metadata, compatibility, locale catalogs, CI and package contracts.\n");
+fwrite(STDOUT, "PASS: dynamic release metadata, catalog structure, compatibility, locale catalogs, CI and package contracts.\n");
