@@ -22,19 +22,19 @@ use Glpi\Cache\CacheManager;
 
 function plugin_securescan_install(): bool
 {
-    $current = \\Config::getConfigurationValues('plugin:securescan');
+    $current = \Config::getConfigurationValues('plugin:securescan');
 
     // Remove the obsolete pre-1.0.1 executable-list setting during both install
     // and upgrade. It is no longer read by SecureScan and must not linger.
     try {
-        $legacyConfig = new \\Config();
+        $legacyConfig = new \Config();
         $legacyConfig->deleteByCriteria([
             'context' => 'plugin:securescan',
             'name'    => 'securescan_allowed_executables',
         ]);
-    } catch (\\Throwable $e) {
+    } catch (\Throwable $e) {
         // Cleanup is best-effort; a legacy row must never make plugin upgrades fail.
-        \\Toolbox::logDebug($e);
+        \Toolbox::logDebug($e);
     }
 
     $defaults = [
@@ -62,9 +62,9 @@ function plugin_securescan_install(): bool
 
     if ($values !== []) {
         try {
-            \\Config::setConfigurationValues('plugin:securescan', $values);
-        } catch (\\Throwable $e) {
-            \\Toolbox::logDebug($e);
+            \Config::setConfigurationValues('plugin:securescan', $values);
+        } catch (\Throwable $e) {
+            \Toolbox::logDebug($e);
             return false;
         }
     }
@@ -126,8 +126,8 @@ function plugin_securescan_is_directory(string $path): bool
  * Abort GLPI's uninstall operation if private data cannot be completely removed.
  *
  * GLPI 11 and 12 call this hook but ignore its return value before marking the
- * plugin NOTINSTALLED. Throwing is the only supported way for this hook to stop
- * the core uninstall sequence before that state transition.
+ * plugin NOTINSTALLED. Throwing interrupts the core uninstall sequence before
+ * that state transition.
  *
  * @throws \\RuntimeException When private-file cleanup fails.
  */
