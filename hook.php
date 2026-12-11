@@ -129,16 +129,16 @@ function plugin_securescan_is_directory(string $path): bool
  * plugin NOTINSTALLED. Throwing interrupts the core uninstall sequence before
  * that state transition.
  *
- * @throws \\RuntimeException When private-file cleanup fails.
+ * @throws \RuntimeException When private-file cleanup fails.
  */
 function plugin_securescan_uninstall(): bool
 {
-    $cacheDirectory = rtrim(GLPI_PLUGIN_DOC_DIR, '/\\\\') . '/securescan';
+    $cacheDirectory = rtrim(GLPI_PLUGIN_DOC_DIR, '/\\') . '/securescan';
 
     // Check the root before joining or traversing child paths. Otherwise a
     // malicious/replaced root symlink could make child cleanup touch external data.
     if (is_link($cacheDirectory)) {
-        throw new \\RuntimeException(
+        throw new \RuntimeException(
             sprintf('SecureScan uninstall aborted: plugin storage root is a symbolic link: %s', $cacheDirectory)
         );
     }
@@ -156,19 +156,19 @@ function plugin_securescan_uninstall(): bool
     // intact unless every private file and the storage directory are removed.
     foreach ($paths as $path) {
         if (!plugin_securescan_remove_path($path)) {
-            throw new \\RuntimeException(
+            throw new \RuntimeException(
                 sprintf('SecureScan uninstall aborted: unable to remove plugin data at %s', $path)
             );
         }
     }
 
     if (!plugin_securescan_remove_path($cacheDirectory)) {
-        throw new \\RuntimeException(
+        throw new \RuntimeException(
             sprintf('SecureScan uninstall aborted: unable to remove plugin storage directory %s', $cacheDirectory)
         );
     }
 
-    $config = new \\Config();
+    $config = new \Config();
     $config->deleteByCriteria([
         'context' => 'plugin:securescan',
     ]);
