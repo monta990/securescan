@@ -126,7 +126,13 @@ $checks = [
             "if (['delete', 'restore', 'purge'].includes(submitterName)) return;",
             'const uploads = getStagedUploads(form);'
         ),
-    'Uninstall cleanup recursively removes private quarantine files' => str_contains($uninstall, "'/virustotal-jobs'") && str_contains($uninstall, 'plugin_securescan_remove_path($path)') && str_contains($uninstall, 'plugin_securescan_remove_path($cacheDirectory)'),
+    'Uninstall cleanup recursively removes private quarantine files and propagates nested failure paths' =>
+        str_contains($uninstall, "'/virustotal-jobs'")
+        && str_contains($uninstall, 'plugin_securescan_remove_path($childPath, $failedPath)')
+        && str_contains($uninstall, 'plugin_securescan_remove_path($path, $failedPath)')
+        && str_contains($uninstall, 'plugin_securescan_remove_path($cacheDirectory, $failedPath)')
+        && str_contains($uninstall, '$failedPath ?? $path')
+        && str_contains($uninstall, '$failedPath ?? $cacheDirectory'),
     'Abandoned private jobs are reclaimed after inactivity' => str_contains($controller, 'JOB_IDLE_TTL = 1800') && str_contains($controller, 'cleanupAbandonedJobsForUser('),
     'Authenticated users can cancel their own pending jobs' => str_contains($controller, 'deleteJobForUser($token, (int) \\Session::getLoginUserID())') && str_contains($controller, 'securescan_scan_cancel'),
     'Browser cancel sends a keepalive request to release the server-side job' => str_contains($javascript, '/ajax/Scan/Cancel/') && str_contains($javascript, 'keepalive: true'),
