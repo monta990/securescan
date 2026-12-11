@@ -154,9 +154,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y zip unzip
           bash scripts/package.sh "$RUNNER_TEMP/securescan-dist"
-          archive="$(find "$RUNNER_TEMP/securescan-dist" -maxdepth 1 -type f -name 'securescan-*.zip' -print -quit)"
-          test -n "$archive"
+          version="$(sed -n "s/.*PLUGIN_SECURESCAN_VERSION', *'\\([^']*\\)'.*/\\1/p" setup.php | head -n 1)"
+          test -n "$version"
+          archive="$RUNNER_TEMP/securescan-dist/securescan-$version.zip"
           test -s "$archive"
+          test "$(find "$RUNNER_TEMP/securescan-dist" -maxdepth 1 -type f -name 'securescan-*.zip' | wc -l)" -eq 1
           test -s "$archive.sha256"
           (cd "$(dirname "$archive")" && sha256sum --check "$(basename "$archive").sha256")
           unzip -tq "$archive"
