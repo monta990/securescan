@@ -22,19 +22,19 @@ use Glpi\Cache\CacheManager;
 
 function plugin_securescan_install(): bool
 {
-    $current = \Config::getConfigurationValues('plugin:securescan');
+    $current = \\Config::getConfigurationValues('plugin:securescan');
 
     // Remove the obsolete pre-1.0.1 executable-list setting during both install
     // and upgrade. It is no longer read by SecureScan and must not linger.
     try {
-        $legacyConfig = new \Config();
+        $legacyConfig = new \\Config();
         $legacyConfig->deleteByCriteria([
             'context' => 'plugin:securescan',
             'name'    => 'securescan_allowed_executables',
         ]);
-    } catch (\Throwable $e) {
+    } catch (\\Throwable $e) {
         // Cleanup is best-effort; a legacy row must never make plugin upgrades fail.
-        \Toolbox::logDebug($e);
+        \\Toolbox::logDebug($e);
     }
 
     $defaults = [
@@ -62,9 +62,9 @@ function plugin_securescan_install(): bool
 
     if ($values !== []) {
         try {
-            \Config::setConfigurationValues('plugin:securescan', $values);
-        } catch (\Throwable $e) {
-            \Toolbox::logDebug($e);
+            \\Config::setConfigurationValues('plugin:securescan', $values);
+        } catch (\\Throwable $e) {
+            \\Toolbox::logDebug($e);
             return false;
         }
     }
@@ -122,15 +122,27 @@ function plugin_securescan_is_directory(string $path): bool
     return is_dir($path);
 }
 
+/**
+ * Abort GLPI's uninstall operation if private data cannot be completely removed.
+ *
+ * GLPI 11 and 12 call this hook but ignore its return value before marking the
+ * plugin NOTINSTALLED. Throwing is the only supported way for this hook to stop
+ * the core uninstall sequence before that state transition.
+ *
+ * @throws \\RuntimeException When private-file cleanup fails.
+ */
 function plugin_securescan_uninstall(): bool
 {
-    $cacheDirectory = rtrim(GLPI_PLUGIN_DOC_DIR, '/\\') . '/securescan';
+    $cacheDirectory = rtrim(GLPI_PLUGIN_DOC_DIR, '/\\\\') . '/securescan';
+
     // Check the root before joining or traversing child paths. Otherwise a
-    // malicious/replaced root symlink could make the first child cleanup follow
-    // it outside GLPI_PLUGIN_DOC_DIR before the final root check is reached.
+    // malicious/replaced root symlink could make child cleanup touch external data.
     if (is_link($cacheDirectory)) {
-        return false;
+        throw new \\RuntimeException(
+            sprintf('SecureScan uninstall aborted: plugin storage root is a symbolic link: %s', $cacheDirectory)
+        );
     }
+
     $paths = [
         $cacheDirectory . '/github-version.json',
         $cacheDirectory . '/virustotal-quota.json',
@@ -140,18 +152,23 @@ function plugin_securescan_uninstall(): bool
         $cacheDirectory . '/virustotal-not-found',
     ];
 
-    // Remove the plugin's private files before deleting its configuration. A
-    // failure must keep the plugin installed so an administrator can retry.
+    // Configuration (including the encrypted VirusTotal API key) must remain
+    // intact unless every private file and the storage directory are removed.
     foreach ($paths as $path) {
         if (!plugin_securescan_remove_path($path)) {
-            return false;
+            throw new \\RuntimeException(
+                sprintf('SecureScan uninstall aborted: unable to remove plugin data at %s', $path)
+            );
         }
     }
+
     if (!plugin_securescan_remove_path($cacheDirectory)) {
-        return false;
+        throw new \\RuntimeException(
+            sprintf('SecureScan uninstall aborted: unable to remove plugin storage directory %s', $cacheDirectory)
+        );
     }
 
-    $config = new \Config();
+    $config = new \\Config();
     $config->deleteByCriteria([
         'context' => 'plugin:securescan',
     ]);
