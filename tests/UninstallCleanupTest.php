@@ -87,5 +87,5 @@ $checks['symlinked root throws and preserves config'] = $symlinkSafe;
 @rmdir($externalRoot);
 @rmdir($base);
 
-fwrite(STDOUT, sprintf("\\n%d tests, %d failures\\n", count($checks), $failures));
+fwrite(STDOUT, sprintf("\n%d tests, %d failures\n", count($checks), $failures));
 exit($failures === 0 ? 0 : 1);
