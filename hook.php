@@ -88,30 +88,52 @@ function plugin_securescan_install(): bool
     return true;
 }
 
-function plugin_securescan_remove_path(string $path): bool
+function plugin_securescan_remove_path(string $path, ?string &$failedPath = null): bool
 {
     // Never follow symbolic links outside the plugin-private storage tree.
     if (is_link($path)) {
-        return @unlink($path) || (!file_exists($path) && !is_link($path));
+        if (@unlink($path) || (!file_exists($path) && !is_link($path))) {
+            return true;
+        }
+        $failedPath = $path;
+        return false;
     }
+
     if (is_dir($path)) {
         $entries = @scandir($path);
         if (!is_array($entries)) {
+            $failedPath = $path;
             return false;
         }
+
         foreach ($entries as $entry) {
             if ($entry === '.' || $entry === '..') {
                 continue;
             }
-            if (!plugin_securescan_remove_path($path . DIRECTORY_SEPARATOR . $entry)) {
+
+            $childPath = $path . DIRECTORY_SEPARATOR . $entry;
+            if (!plugin_securescan_remove_path($childPath, $failedPath)) {
                 return false;
             }
         }
-        return @rmdir($path) || !plugin_securescan_is_directory($path);
+
+        if (@rmdir($path) || !plugin_securescan_is_directory($path)) {
+            return true;
+        }
+
+        $failedPath = $path;
+        return false;
     }
+
     if (file_exists($path)) {
-        return @unlink($path) || !file_exists($path);
+        if (@unlink($path) || !file_exists($path)) {
+            return true;
+        }
+
+        $failedPath = $path;
+        return false;
     }
+
     return true;
 }
 
@@ -155,16 +177,24 @@ function plugin_securescan_uninstall(): bool
     // Configuration (including the encrypted VirusTotal API key) must remain
     // intact unless every private file and the storage directory are removed.
     foreach ($paths as $path) {
-        if (!plugin_securescan_remove_path($path)) {
+        $failedPath = null;
+        if (!plugin_securescan_remove_path($path, $failedPath)) {
             throw new \RuntimeException(
-                sprintf('SecureScan uninstall aborted: unable to remove plugin data at %s', $path)
+                sprintf(
+                    'SecureScan uninstall aborted: unable to remove plugin data at %s',
+                    $failedPath ?? $path
+                )
             );
         }
     }
 
-    if (!plugin_securescan_remove_path($cacheDirectory)) {
+    $failedPath = null;
+    if (!plugin_securescan_remove_path($cacheDirectory, $failedPath)) {
         throw new \RuntimeException(
-            sprintf('SecureScan uninstall aborted: unable to remove plugin storage directory %s', $cacheDirectory)
+            sprintf(
+                'SecureScan uninstall aborted: unable to remove plugin storage at %s',
+                $failedPath ?? $cacheDirectory
+            )
         );
     }
 
