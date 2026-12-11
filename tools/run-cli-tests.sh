@@ -19,6 +19,7 @@ echo "PHP syntax checks passed on PHP $ACTUAL_PHP"
 
 python3 tools/compile_locales.py
 python3 tools/validate-plugin-xml.py
+php tests/validate-release.php
 while IFS= read -r -d '' test_file; do
     php "$test_file"
 done < <(find tests -maxdepth 1 -type f -name '*Test.php' -print0 | sort -z)
