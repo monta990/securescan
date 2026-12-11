@@ -11,7 +11,6 @@
   <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank"><img src="https://img.shields.io/badge/License-GPL%20v3%2B-green" alt="License"></a>
   <a href="https://php.net/" target="_blank"><img src="https://img.shields.io/badge/PHP-%3E%3D8.2-purple" alt="PHP"></a>
   <a href="https://github.com/monta990/securescan/actions/workflows/ci.yml" target="_blank"><img src="https://github.com/monta990/securescan/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/monta990/securescan/releases" target="_blank"><img src="https://img.shields.io/github/v/release/monta990/securescan" alt="Latest release"></a>
   <a href="https://github.com/monta990/securescan/releases" target="_blank"><img src="https://img.shields.io/github/downloads/monta990/securescan/total" alt="GitHub Downloads"></a>
 </p>
 
@@ -19,7 +18,7 @@
 
 ## Overview
 
-**SecureScan** protects GLPI's document upload workflow by inspecting files **before they are stored as GLPI documents**. Version 2.0.2 supports two alternative antivirus engines:
+**SecureScan** protects GLPI's document upload workflow by inspecting files **before they are stored as GLPI documents**. SecureScan supports two alternative antivirus engines:
 
 - **ClamAV** — a local scanner running on the GLPI server through `clamdscan` or `clamscan`.
 - **VirusTotal API v3** — a cloud-based reputation and analysis service.
@@ -500,7 +499,7 @@ The GLPI server must be able to establish outbound HTTPS connections to the Viru
 
 ### Via ZIP — recommended
 
-1. Download the latest versioned `.zip` from the [GitHub Releases page](https://github.com/monta990/securescan/releases).
+1. Download the latest installation `.zip` from the [GitHub Releases page](https://github.com/monta990/securescan/releases).
 2. In GLPI, go to **Setup → Plugins**.
 3. Click **Upload a plugin**.
 4. Select the SecureScan ZIP.
@@ -517,7 +516,7 @@ The GLPI server must be able to establish outbound HTTPS connections to the Viru
 
 ```bash
 cd /var/www/glpi/plugins
-unzip securescan-2.0.2.zip
+unzip <securescan-package>.zip
 ```
 
 The plugin directory must be named exactly:
@@ -683,14 +682,13 @@ This is the expected result when **ClamAV** is selected. A rejected EICAR upload
 
 ## Compatibility
 
-The SecureScan 2.0.2 package metadata declares:
+SecureScan is compatible with:
 
 - **GLPI 11.x (11.0.7+)**
 - **GLPI 12.x**
 - **PHP ≥ 8.2**
-- **SecureScan 2.0.2**
 
-CI validation covers PHP 8.2, 8.3, 8.4, 8.5, and 8.6. These are the declared compatibility targets; validate plugin activation, profile authorization, and document upload flows on staging instances of each supported GLPI major before production rollout.
+CI validates the supported PHP compatibility range. Before production rollout, validate plugin activation, profile authorization, and document upload flows on staging instances of each supported GLPI major.
 
 ## Development
 
