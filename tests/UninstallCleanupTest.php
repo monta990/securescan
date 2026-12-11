@@ -52,6 +52,56 @@ foreach ($checks as $label => $passed) {
     }
 }
 
+// Verify that a failure in a nested file is reported with that exact file path.
+// A read-only directory is readable for traversal but does not permit unlinking
+// its child for the unprivileged user used by GitHub-hosted Linux runners.
+$blockedDirectory = $pluginDir . '/virustotal-jobs/nested';
+$blockedFile = $blockedDirectory . '/blocked.bin';
+mkdir($blockedDirectory, 0700, true);
+file_put_contents($blockedFile, 'must remain until cleanup is retried');
+chmod($blockedDirectory, 0555);
+if (!is_writable($blockedDirectory)) {
+    Config::$deleted = false;
+    $nestedException = null;
+    try {
+        plugin_securescan_uninstall();
+    } catch (RuntimeException $exception) {
+        $nestedException = $exception;
+    }
+
+    $nestedFailureSafe = $nestedException instanceof RuntimeException
+        && str_contains($nestedException->getMessage(), $blockedFile)
+        && file_exists($blockedFile)
+        && !Config::$deleted;
+    fwrite(
+        $nestedFailureSafe ? STDOUT : STDERR,
+        ($nestedFailureSafe ? 'PASS: ' : 'FAIL: ')
+            . 'nested cleanup failure reports the exact blocked file path and preserves configuration'
+            . PHP_EOL
+    );
+    if (!$nestedFailureSafe) {
+        $failures++;
+    }
+
+    chmod($blockedDirectory, 0700);
+    $cleanupFailureTree = null;
+    if (!plugin_securescan_remove_path($pluginDir, $cleanupFailureTree)) {
+        fwrite(STDERR, 'FAIL: unable to clean nested failure fixture: ' . ($cleanupFailureTree ?? $pluginDir) . PHP_EOL);
+        $failures++;
+    }
+} else {
+    // A privileged test process can bypass POSIX directory write permissions.
+    // The deterministic permission-based failure case is exercised in CI's
+    // unprivileged runner; do not report a false failure in privileged shells.
+    fwrite(STDOUT, 'SKIP: nested unlink permission test requires an unprivileged filesystem user' . PHP_EOL);
+    chmod($blockedDirectory, 0700);
+    $cleanupFailureTree = null;
+    if (!plugin_securescan_remove_path($pluginDir, $cleanupFailureTree)) {
+        fwrite(STDERR, 'FAIL: unable to clean privileged failure fixture: ' . ($cleanupFailureTree ?? $pluginDir) . PHP_EOL);
+        $failures++;
+    }
+}
+
 // A symlink used as the plugin-private root must abort the complete uninstall.
 // GLPI 11/12 ignore a false hook return, so the hook must throw instead.
 $externalRoot = $base . '/external-root';
