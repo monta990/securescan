@@ -19,7 +19,7 @@
 
 ## Overview
 
-**SecureScan** protects GLPI's document upload workflow by inspecting files **before they are stored as GLPI documents**. Version 2.0.1 supports two alternative antivirus engines:
+**SecureScan** protects GLPI's document upload workflow by inspecting files **before they are stored as GLPI documents**. Version 2.0.2 supports two alternative antivirus engines:
 
 - **ClamAV** — a local scanner running on the GLPI server through `clamdscan` or `clamscan`.
 - **VirusTotal API v3** — a cloud-based reputation and analysis service.
@@ -517,7 +517,7 @@ The GLPI server must be able to establish outbound HTTPS connections to the Viru
 
 ```bash
 cd /var/www/glpi/plugins
-unzip securescan-2.0.1.zip
+unzip securescan-2.0.2.zip
 ```
 
 The plugin directory must be named exactly:
@@ -683,12 +683,12 @@ This is the expected result when **ClamAV** is selected. A rejected EICAR upload
 
 ## Compatibility
 
-The SecureScan 2.0.1 package metadata declares:
+The SecureScan 2.0.2 package metadata declares:
 
 - **GLPI 11.x (11.0.7+)**
 - **GLPI 12.x**
 - **PHP ≥ 8.2**
-- **SecureScan 2.0.1**
+- **SecureScan 2.0.2**
 
 CI validation covers PHP 8.2, 8.3, 8.4, 8.5, and 8.6. These are the declared compatibility targets; validate plugin activation, profile authorization, and document upload flows on staging instances of each supported GLPI major before production rollout.
 
