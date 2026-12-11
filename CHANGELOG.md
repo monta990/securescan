@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.0.2 — Uninstall safety fix
+
+### Fixed
+- Abort GLPI 11/12 plugin uninstallation with a visible exception when private storage cannot be completely removed.
+- Include the exact failing filesystem path in the administrator-facing error.
+- Keep SecureScan configuration and the encrypted VirusTotal API key until all private files and the storage root have been removed.
+- Correct the uninstall regression test to assert that a symlinked storage root throws instead of returning false.
+
+### Compatibility and testing
+- Maintains the GLPI 11.0.7+ / GLPI 12.x and PHP 8.2+ declared compatibility targets.
+
 ## 2.0.1 — Security and reliability update
 
 ### Fixed
@@ -46,4 +57,3 @@
 
 ## 1.0.3 — Previous stable release
 - ClamAV-only scanning with strict scan-verdict validation.
-- Native GLPI document upload hooks and scan audit logging.
