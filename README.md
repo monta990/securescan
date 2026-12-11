@@ -514,9 +514,13 @@ The GLPI server must be able to establish outbound HTTPS connections to the Viru
 
 ### Manual installation
 
+Run these commands from the directory where you downloaded the SecureScan archive:
+
 ```bash
 cd /var/www/glpi/plugins
-unzip <securescan-package>.zip
+archive="$(find . -maxdepth 1 -type f -name 'securescan-*.zip' -print -quit)"
+test -n "$archive" || { echo "Download the SecureScan ZIP into this directory first." >&2; exit 1; }
+unzip "$archive"
 ```
 
 The plugin directory must be named exactly:
@@ -688,7 +692,7 @@ SecureScan is compatible with:
 - **GLPI 12.x**
 - **PHP ≥ 8.2**
 
-CI validates the supported PHP compatibility range. Before production rollout, validate plugin activation, profile authorization, and document upload flows on staging instances of each supported GLPI major.
+The PHP CLI and regression matrix currently runs on PHP 8.2, 8.3, 8.4, 8.5, and 8.6. Separate GLPI-aware quality jobs analyze pinned GLPI 11 and GLPI 12 source revisions; those jobs use PHP 8.2 and PHP 8.3 respectively. This describes the versions exercised by CI, not every PHP version that may satisfy the plugin's minimum requirement. Before production rollout, validate plugin activation, profile authorization, and document upload flows on staging instances of each supported GLPI major.
 
 ## Development
 
