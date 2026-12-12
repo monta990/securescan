@@ -60,13 +60,13 @@ if ($minPhp !== null) {
     }
 
     $readmePhpMinimums = [];
-    if (preg_match_all('/PHP\\s*(?:≥|>=)\\s*([0-9]+\\.[0-9]+)/u', $readme, $matches) > 0) {
+    if (preg_match_all('/PHP\s*(?:≥|>=)\s*([0-9]+\.[0-9]+)/u', $readme, $matches) > 0) {
         $readmePhpMinimums = array_merge($readmePhpMinimums, $matches[1]);
     }
-    if (preg_match_all('/PHP\\s+(?:is\\s+)?([0-9]+\\.[0-9]+)(?:\\.[0-9]+)?\\s+or newer/i', $readme, $matches) > 0) {
+    if (preg_match_all('/PHP\s+(?:is\s+)?([0-9]+\.[0-9]+)(?:\.[0-9]+)?\s+or newer/i', $readme, $matches) > 0) {
         $readmePhpMinimums = array_merge($readmePhpMinimums, $matches[1]);
     }
-    if (preg_match_all('/PHP-.*?%3E%3D([0-9]+\\.[0-9]+)/i', $readme, $matches) > 0) {
+    if (preg_match_all('/PHP-.*?%3E%3D([0-9]+\.[0-9]+)/i', $readme, $matches) > 0) {
         $readmePhpMinimums = array_merge($readmePhpMinimums, $matches[1]);
     }
     if (count($readmePhpMinimums) < 3
