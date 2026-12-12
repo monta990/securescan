@@ -169,7 +169,7 @@ function plugin_securescan_throw_uninstall_exception(string $message): never
  * plugin NOTINSTALLED. Throwing interrupts the core uninstall sequence before
  * that state transition.
  *
- * @throws \RuntimeException When private-file cleanup fails.
+ * @throws \Glpi\Exception\Http\HttpException When private-file cleanup fails.
  */
 function plugin_securescan_uninstall(): bool
 {
