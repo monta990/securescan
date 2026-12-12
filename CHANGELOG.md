@@ -3,6 +3,7 @@
 ## 2.0.2 — Uninstall safety fix
 
 ### Fixed
+- Translate administrator-facing uninstall failure messages using the GLPI locale.
 - Abort GLPI 11/12 plugin uninstallation with a visible exception when private storage cannot be completely removed.
 - Include the exact failing filesystem path in the administrator-facing error.
 - Keep SecureScan configuration and the encrypted VirusTotal API key until all private files and the storage root have been removed.

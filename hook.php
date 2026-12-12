@@ -179,7 +179,7 @@ function plugin_securescan_uninstall(): bool
     // malicious/replaced root symlink could make child cleanup touch external data.
     if (is_link($cacheDirectory)) {
         plugin_securescan_throw_uninstall_exception(
-            sprintf('SecureScan uninstall aborted: plugin storage root is a symbolic link: %s', $cacheDirectory)
+            sprintf(__('SecureScan uninstall aborted: plugin storage root is a symbolic link: %s', 'securescan'), $cacheDirectory)
         );
     }
 
@@ -199,7 +199,7 @@ function plugin_securescan_uninstall(): bool
         if (!plugin_securescan_remove_path($path, $failedPath)) {
             plugin_securescan_throw_uninstall_exception(
                 sprintf(
-                    'SecureScan uninstall aborted: unable to remove plugin data at %s',
+                    __('SecureScan uninstall aborted: unable to remove plugin data at %s', 'securescan'),
                     $failedPath ?? $path
                 )
             );
@@ -210,7 +210,7 @@ function plugin_securescan_uninstall(): bool
     if (!plugin_securescan_remove_path($cacheDirectory, $failedPath)) {
         plugin_securescan_throw_uninstall_exception(
             sprintf(
-                'SecureScan uninstall aborted: unable to remove plugin storage at %s',
+                __('SecureScan uninstall aborted: unable to remove plugin storage at %s', 'securescan'),
                 $failedPath ?? $cacheDirectory
             )
         );
