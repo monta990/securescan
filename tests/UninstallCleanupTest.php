@@ -2,6 +2,13 @@
 
 declare(strict_types=1);
 
+if (!function_exists('__')) {
+    function __(string $message, $domain = null): string
+    {
+        return $message;
+    }
+}
+
 $base = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'securescan-uninstall-' . bin2hex(random_bytes(8));
 mkdir($base, 0700, true);
 define('GLPI_PLUGIN_DOC_DIR', $base);
@@ -70,6 +77,10 @@ if (!is_writable($blockedDirectory)) {
     }
 
     $nestedFailureSafe = $nestedException instanceof RuntimeException
+        && str_starts_with(
+            $nestedException->getMessage(),
+            'SecureScan uninstall aborted: unable to remove plugin data at '
+        )
         && str_contains($nestedException->getMessage(), $blockedFile)
         && file_exists($blockedFile)
         && !Config::$deleted;
@@ -102,6 +113,52 @@ if (!is_writable($blockedDirectory)) {
     }
 }
 
+
+// A failure to remove the now-empty storage root must also be displayable.
+// Making its parent non-writable prevents rmdir() on unprivileged CI runners.
+$storageDirFailureTested = false;
+if (mkdir($pluginDir, 0700, true)) {
+    chmod($base, 0555);
+    clearstatcache(true, $base);
+    if (!is_writable($base)) {
+        Config::$deleted = false;
+        $storageException = null;
+        try {
+            plugin_securescan_uninstall();
+        } catch (RuntimeException $exception) {
+            $storageException = $exception;
+        }
+
+        $storageDirFailureTested = $storageException instanceof RuntimeException
+            && str_starts_with(
+                $storageException->getMessage(),
+                'SecureScan uninstall aborted: unable to remove plugin storage at '
+            )
+            && str_contains($storageException->getMessage(), $pluginDir)
+            && is_dir($pluginDir)
+            && !Config::$deleted;
+        fwrite(
+            $storageDirFailureTested ? STDOUT : STDERR,
+            ($storageDirFailureTested ? 'PASS: ' : 'FAIL: ')
+                . 'storage-root removal failure reports its path and preserves configuration'
+                . PHP_EOL
+        );
+        if (!$storageDirFailureTested) {
+            $failures++;
+        }
+    } else {
+        fwrite(STDOUT, 'SKIP: storage-root removal test requires an unprivileged filesystem user' . PHP_EOL);
+    }
+
+    chmod($base, 0700);
+    clearstatcache(true, $base);
+    $storageCleanupFailure = null;
+    if (!plugin_securescan_remove_path($pluginDir, $storageCleanupFailure)) {
+        fwrite(STDERR, 'FAIL: unable to clean storage-root failure fixture: ' . ($storageCleanupFailure ?? $pluginDir) . PHP_EOL);
+        $failures++;
+    }
+}
+
 // A symlink used as the plugin-private root must abort the complete uninstall.
 // GLPI 11/12 ignore a false hook return, so the hook must throw instead.
 $externalRoot = $base . '/external-root';
@@ -117,6 +174,10 @@ try {
     $symlinkException = $exception;
 }
 $symlinkSafe = $symlinkException instanceof RuntimeException
+    && str_starts_with(
+        $symlinkException->getMessage(),
+        'SecureScan uninstall aborted: plugin storage root is a symbolic link: '
+    )
     && str_contains($symlinkException->getMessage(), $pluginDir)
     && file_exists($externalRoot . '/keep.txt')
     && !Config::$deleted;

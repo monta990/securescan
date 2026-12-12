@@ -535,3 +535,14 @@ msgstr "You do not have permission to check this analysis."
 msgid "You do not have permission to scan document uploads."
 msgstr "You do not have permission to scan document uploads."
 
+#, python-format
+msgid "SecureScan uninstall aborted: plugin storage root is a symbolic link: %s"
+msgstr "SecureScan uninstall aborted: plugin storage root is a symbolic link: %s"
+
+#, python-format
+msgid "SecureScan uninstall aborted: unable to remove plugin data at %s"
+msgstr "SecureScan uninstall aborted: unable to remove plugin data at %s"
+
+#, python-format
+msgid "SecureScan uninstall aborted: unable to remove plugin storage at %s"
+msgstr "SecureScan uninstall aborted: unable to remove plugin storage at %s"
