@@ -47,26 +47,23 @@ if ($minPhp !== null) {
     $minimumPhpMajorMinor = implode('.', array_slice($minimumPhpParts, 0, 2));
 
     $xmlPhpMinimums = [];
-    if (preg_match_all('/Requires PHP\\s+([0-9]+\\.[0-9]+)(?:\\.[0-9]+)?\\s+or newer/i', $xml, $matches) !== false) {
+    if (preg_match_all('/Requires PHP\s+([0-9]+\.[0-9]+)(?:\.[0-9]+)?\s+or newer/i', $xml, $matches) > 0) {
         $xmlPhpMinimums = array_merge($xmlPhpMinimums, $matches[1]);
     }
-    if (preg_match_all('/Requiere PHP\\s+([0-9]+\\.[0-9]+)(?:\\.[0-9]+)?\\s+o posterior/i', $xml, $matches) !== false) {
+    if (preg_match_all('/Requiere PHP\s+([0-9]+\.[0-9]+)(?:\.[0-9]+)?\s+o posterior/i', $xml, $matches) > 0) {
         $xmlPhpMinimums = array_merge($xmlPhpMinimums, $matches[1]);
     }
-    if ($xmlPhpMinimums !== []
-        && (count($xmlPhpMinimums) !== 2
-            || array_filter($xmlPhpMinimums, static fn (string $value): bool => $value !== $minimumPhpMajorMinor) !== [])
+    if (count($xmlPhpMinimums) !== 2
+        || array_filter($xmlPhpMinimums, static fn (string $value): bool => $value !== $minimumPhpMajorMinor) !== []
     ) {
         $errors[] = 'plugin.xml English and Spanish PHP minimums must match PLUGIN_SECURESCAN_MIN_PHP_VERSION.';
-    } elseif (count($xmlPhpMinimums) !== 2) {
-        $errors[] = 'plugin.xml must declare the PHP minimum in both English and Spanish descriptions.';
     }
 
     $readmePhpMinimums = [];
-    if (preg_match('/PHP\\s*≥\\s*([0-9]+\\.[0-9]+)/u', $readme, $matches) === 1) {
+    if (preg_match('/PHP\s*≥\s*([0-9]+\.[0-9]+)/u', $readme, $matches) === 1) {
         $readmePhpMinimums[] = $matches[1];
     }
-    if (preg_match('/PHP-.*?%3E%3D([0-9]+\\.[0-9]+)/i', $readme, $matches) === 1) {
+    if (preg_match('/PHP-.*?%3E%3D([0-9]+\.[0-9]+)/i', $readme, $matches) === 1) {
         $readmePhpMinimums[] = $matches[1];
     }
     if (count($readmePhpMinimums) !== 2
@@ -75,7 +72,6 @@ if ($minPhp !== null) {
         $errors[] = 'README compatibility text and PHP badge must match PLUGIN_SECURESCAN_MIN_PHP_VERSION.';
     }
 }
-
 libxml_use_internal_errors(true);
 $manifest = simplexml_load_string($xml, SimpleXMLElement::class, LIBXML_NONET);
 libxml_clear_errors();
