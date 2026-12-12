@@ -132,7 +132,9 @@ $checks = [
         && str_contains($uninstall, 'throw new \\RuntimeException($message)'),
     'Uninstall cleanup recursively removes private quarantine files and propagates nested failure paths' =>
         str_contains($uninstall, "'/virustotal-jobs'")
-        && str_contains($uninstall, 'plugin_securescan_remove_path($childPath, $failedPath)')
+        && str_contains($uninstall, 'plugin_securescan_remove_path($childPath, $failedPath, true)')
+        && str_contains($uninstall, 'plugin_securescan_path_is_absent($path, $absenceFailure)')
+        && str_contains($uninstall, 'plugin_securescan_is_parent_accessible($path, $parentFailure)')
         && str_contains($uninstall, 'plugin_securescan_remove_path($path, $failedPath)')
         && str_contains($uninstall, 'plugin_securescan_remove_path($cacheDirectory, $failedPath)')
         && str_contains($uninstall, '$failedPath ?? $path')
