@@ -19,6 +19,7 @@
  */
 
 use Glpi\Cache\CacheManager;
+use Glpi\Exception\Http\HttpException;
 
 function plugin_securescan_install(): bool
 {
@@ -142,6 +143,23 @@ function plugin_securescan_is_directory(string $path): bool
     // Keep the post-rmdir filesystem check independent from PHPStan's flow
     // narrowing of the earlier is_dir() branch.
     return is_dir($path);
+}
+
+/**
+ * Throw an uninstall error that GLPI can display to the administrator.
+ *
+ * Keep the RuntimeException fallback for the standalone CLI regression suite,
+ * where GLPI classes are intentionally not bootstrapped.
+ */
+function plugin_securescan_throw_uninstall_exception(string $message): never
+{
+    if (class_exists(HttpException::class)) {
+        $exception = new HttpException(500, $message);
+        $exception->setMessageToDisplay($message);
+        throw $exception;
+    }
+
+    throw new \\RuntimeException($message);
 }
 
 /**
