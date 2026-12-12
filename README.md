@@ -11,7 +11,6 @@
   <a href="https://www.gnu.org/licenses/gpl-3.0.html" target="_blank"><img src="https://img.shields.io/badge/License-GPL%20v3%2B-green" alt="License"></a>
   <a href="https://php.net/" target="_blank"><img src="https://img.shields.io/badge/PHP-%3E%3D8.2-purple" alt="PHP"></a>
   <a href="https://github.com/monta990/securescan/actions/workflows/ci.yml" target="_blank"><img src="https://github.com/monta990/securescan/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
-  <a href="https://github.com/monta990/securescan/releases" target="_blank"><img src="https://img.shields.io/github/v/release/monta990/securescan" alt="Latest release"></a>
   <a href="https://github.com/monta990/securescan/releases" target="_blank"><img src="https://img.shields.io/github/downloads/monta990/securescan/total" alt="GitHub Downloads"></a>
 </p>
 
@@ -19,7 +18,7 @@
 
 ## Overview
 
-**SecureScan** protects GLPI's document upload workflow by inspecting files **before they are stored as GLPI documents**. Version 2.0.1 supports two alternative antivirus engines:
+**SecureScan** protects GLPI's document upload workflow by inspecting files **before they are stored as GLPI documents**. SecureScan supports two alternative antivirus engines:
 
 - **ClamAV** — a local scanner running on the GLPI server through `clamdscan` or `clamscan`.
 - **VirusTotal API v3** — a cloud-based reputation and analysis service.
@@ -500,7 +499,7 @@ The GLPI server must be able to establish outbound HTTPS connections to the Viru
 
 ### Via ZIP — recommended
 
-1. Download the latest versioned `.zip` from the [GitHub Releases page](https://github.com/monta990/securescan/releases).
+1. Download the latest installation `.zip` from the [GitHub Releases page](https://github.com/monta990/securescan/releases).
 2. In GLPI, go to **Setup → Plugins**.
 3. Click **Upload a plugin**.
 4. Select the SecureScan ZIP.
@@ -515,9 +514,36 @@ The GLPI server must be able to establish outbound HTTPS connections to the Viru
 
 ### Manual installation
 
+Edit the `archive` assignment to the full path and actual filename of the ZIP you downloaded, then paste or run the complete block in a POSIX-compatible shell (for example, `sh`, `dash`, or Bash):
+
 ```bash
-cd /var/www/glpi/plugins
-unzip securescan-2.0.1.zip
+# Edit this line with the full path and actual filename of your downloaded ZIP.
+archive="/home/admin/Downloads/securescan-release.zip"
+if [ -f "$archive" ]; then
+    case "${archive##*/}" in
+        securescan-*.zip)
+            if archive_contents=$(unzip -Z1 "$archive" 2>/dev/null); then
+                if printf '%s\n' "$archive_contents" | awk -F/ '
+                    $0 == "securescan/setup.php" { setup_found = 1 }
+                    $0 !~ /^securescan\// { invalid_root = 1 }
+                    $0 ~ /(^|\/)\.\.(\/|$)/ { unsafe_path = 1 }
+                    END { exit !(setup_found && !invalid_root && !unsafe_path) }
+                '; then
+                    unzip "$archive" -d /var/www/glpi/plugins
+                else
+                    echo "Archive does not contain the installable securescan/ plugin layout; nothing was installed." >&2
+                fi
+            else
+                echo "Unable to read the ZIP archive; nothing was installed." >&2
+            fi
+            ;;
+        *)
+            echo "Archive filename is not a SecureScan release ZIP; nothing was installed." >&2
+            ;;
+    esac
+else
+    echo "Archive not found; nothing was installed." >&2
+fi
 ```
 
 The plugin directory must be named exactly:
@@ -683,14 +709,13 @@ This is the expected result when **ClamAV** is selected. A rejected EICAR upload
 
 ## Compatibility
 
-The SecureScan 2.0.1 package metadata declares:
+SecureScan is compatible with:
 
 - **GLPI 11.x (11.0.7+)**
 - **GLPI 12.x**
 - **PHP ≥ 8.2**
-- **SecureScan 2.0.1**
 
-CI validation covers PHP 8.2, 8.3, 8.4, 8.5, and 8.6. These are the declared compatibility targets; validate plugin activation, profile authorization, and document upload flows on staging instances of each supported GLPI major before production rollout.
+The PHP CLI and regression matrix currently runs on PHP 8.2, 8.3, 8.4, 8.5, and 8.6. Separate GLPI-aware quality jobs analyze pinned GLPI 11 and GLPI 12 source revisions; those jobs use PHP 8.2 and PHP 8.3 respectively. This describes the versions exercised by CI, not every PHP version that may satisfy the plugin's minimum requirement. Before production rollout, validate plugin activation, profile authorization, and document upload flows on staging instances of each supported GLPI major.
 
 ## Development
 

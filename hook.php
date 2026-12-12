@@ -19,6 +19,7 @@
  */
 
 use Glpi\Cache\CacheManager;
+use Glpi\Exception\Http\HttpException;
 
 function plugin_securescan_install(): bool
 {
@@ -88,49 +89,218 @@ function plugin_securescan_install(): bool
     return true;
 }
 
-function plugin_securescan_remove_path(string $path): bool
+/**
+ * Confirm that the nearest existing parent directory can be searched.
+ *
+ * Missing ancestors are allowed for optional cleanup paths, but an existing
+ * directory that cannot be read/searched is a cleanup failure.
+ */
+function plugin_securescan_is_parent_accessible(string $path, ?string &$failedPath = null): bool
 {
+    $parent = dirname($path);
+
+    while (true) {
+        clearstatcache(true, $parent);
+        if (@lstat($parent) === false) {
+            $nextParent = dirname($parent);
+            if ($nextParent === $parent) {
+                $failedPath = $parent;
+                return false;
+            }
+
+            $parent = $nextParent;
+            continue;
+        }
+
+        if (!is_dir($parent) || !is_readable($parent) || !is_executable($parent)) {
+            $failedPath = $parent;
+            return false;
+        }
+
+        return true;
+    }
+}
+
+/**
+ * Confirm that a path is absent, not merely un-stat-able.
+ *
+ * When the immediate parent exists, enumerate it and make sure the basename
+ * is not present. If an ancestor is missing, the path cannot exist.
+ */
+function plugin_securescan_path_is_absent(string $path, ?string &$failedPath = null): bool
+{
+    $parent = dirname($path);
+    clearstatcache(true, $parent);
+
+    if (@lstat($parent) === false) {
+        if (plugin_securescan_is_parent_accessible($path, $failedPath)) {
+            return true;
+        }
+
+        $failedPath ??= $parent;
+        return false;
+    }
+
+    if (!plugin_securescan_is_parent_accessible($path, $failedPath)) {
+        return false;
+    }
+
+    $entries = @scandir($parent);
+    if (!is_array($entries)) {
+        $failedPath = $parent;
+        return false;
+    }
+
+    // A name still visible in its parent but not stat-able is an error, not absence.
+    if (in_array(basename($path), $entries, true)) {
+        $failedPath = $path;
+        return false;
+    }
+
+    return true;
+}
+
+function plugin_securescan_remove_path(
+    string $path,
+    ?string &$failedPath = null,
+    bool $mustExist = false
+): bool {
+    $parentFailure = null;
+    if (!plugin_securescan_is_parent_accessible($path, $parentFailure)) {
+        $failedPath = $parentFailure ?? dirname($path);
+        return false;
+    }
+
+    clearstatcache(true, $path);
+    if (@lstat($path) === false) {
+        if (!$mustExist) {
+            $absenceFailure = null;
+            if (plugin_securescan_path_is_absent($path, $absenceFailure)) {
+                return true;
+            }
+
+            $failedPath = $absenceFailure ?? $path;
+            return false;
+        }
+
+        $failedPath = $path;
+        return false;
+    }
+
     // Never follow symbolic links outside the plugin-private storage tree.
     if (is_link($path)) {
-        return @unlink($path) || (!file_exists($path) && !is_link($path));
+        if (@unlink($path)) {
+            return true;
+        }
+
+        $absenceFailure = null;
+        if (plugin_securescan_path_is_absent($path, $absenceFailure)) {
+            return true;
+        }
+
+        $failedPath = $absenceFailure ?? $path;
+        return false;
     }
+
     if (is_dir($path)) {
         $entries = @scandir($path);
         if (!is_array($entries)) {
+            $failedPath = $path;
             return false;
         }
+
         foreach ($entries as $entry) {
             if ($entry === '.' || $entry === '..') {
                 continue;
             }
-            if (!plugin_securescan_remove_path($path . DIRECTORY_SEPARATOR . $entry)) {
+
+            $childPath = $path . DIRECTORY_SEPARATOR . $entry;
+            if (!plugin_securescan_remove_path($childPath, $failedPath, true)) {
                 return false;
             }
         }
-        return @rmdir($path) || !plugin_securescan_is_directory($path);
-    }
-    if (file_exists($path)) {
-        return @unlink($path) || !file_exists($path);
-    }
-    return true;
-}
 
-function plugin_securescan_is_directory(string $path): bool
-{
-    // Keep the post-rmdir filesystem check independent from PHPStan's flow
-    // narrowing of the earlier is_dir() branch.
-    return is_dir($path);
-}
+        if (@rmdir($path)) {
+            return true;
+        }
 
-function plugin_securescan_uninstall(): bool
-{
-    $cacheDirectory = rtrim(GLPI_PLUGIN_DOC_DIR, '/\\') . '/securescan';
-    // Check the root before joining or traversing child paths. Otherwise a
-    // malicious/replaced root symlink could make the first child cleanup follow
-    // it outside GLPI_PLUGIN_DOC_DIR before the final root check is reached.
-    if (is_link($cacheDirectory)) {
+        $absenceFailure = null;
+        if (plugin_securescan_path_is_absent($path, $absenceFailure)) {
+            return true;
+        }
+
+        $failedPath = $absenceFailure ?? $path;
         return false;
     }
+
+    if (@unlink($path)) {
+        return true;
+    }
+
+    $absenceFailure = null;
+    if (plugin_securescan_path_is_absent($path, $absenceFailure)) {
+        return true;
+    }
+
+    $failedPath = $absenceFailure ?? $path;
+    return false;
+}
+
+/**
+ * Throw an uninstall error that GLPI can display to the administrator.
+ *
+ * Keep the RuntimeException fallback for the standalone CLI regression suite,
+ * where GLPI classes are intentionally not bootstrapped.
+ */
+function plugin_securescan_throw_uninstall_exception(string $message): never
+{
+    if (class_exists(HttpException::class)) {
+        $exception = new HttpException(500, $message);
+        $exception->setMessageToDisplay($message);
+        throw $exception;
+    }
+
+    throw new \RuntimeException($message);
+}
+
+/**
+ * Abort GLPI's uninstall operation if private data cannot be completely removed.
+ *
+ * GLPI 11 and 12 call this hook but ignore its return value before marking the
+ * plugin NOTINSTALLED. Throwing interrupts the core uninstall sequence before
+ * that state transition.
+ *
+ * @throws \Glpi\Exception\Http\HttpException When private-file cleanup fails.
+ */
+function plugin_securescan_uninstall(): bool
+{
+    $documentDirectory = GLPI_PLUGIN_DOC_DIR;
+    $cacheDirectory = rtrim($documentDirectory, '/\\\\') . '/securescan';
+
+    // Fail closed when GLPI's private document directory cannot be searched.
+    // A failed stat must never be interpreted as an already-removed storage root.
+    clearstatcache(true, $documentDirectory);
+    if (
+        !is_dir($documentDirectory)
+        || !is_readable($documentDirectory)
+        || !is_executable($documentDirectory)
+    ) {
+        plugin_securescan_throw_uninstall_exception(
+            sprintf(
+                __('SecureScan uninstall aborted: plugin document storage is inaccessible: %s', 'securescan'),
+                $documentDirectory
+            )
+        );
+    }
+
+    // Check the root before joining or traversing child paths. Otherwise a
+    // malicious/replaced root symlink could make child cleanup touch external data.
+    if (is_link($cacheDirectory)) {
+        plugin_securescan_throw_uninstall_exception(
+            sprintf(__('SecureScan uninstall aborted: plugin storage root is a symbolic link: %s', 'securescan'), $cacheDirectory)
+        );
+    }
+
     $paths = [
         $cacheDirectory . '/github-version.json',
         $cacheDirectory . '/virustotal-quota.json',
@@ -140,15 +310,28 @@ function plugin_securescan_uninstall(): bool
         $cacheDirectory . '/virustotal-not-found',
     ];
 
-    // Remove the plugin's private files before deleting its configuration. A
-    // failure must keep the plugin installed so an administrator can retry.
+    // Configuration (including the encrypted VirusTotal API key) must remain
+    // intact unless every private file and the storage directory are removed.
     foreach ($paths as $path) {
-        if (!plugin_securescan_remove_path($path)) {
-            return false;
+        $failedPath = null;
+        if (!plugin_securescan_remove_path($path, $failedPath)) {
+            plugin_securescan_throw_uninstall_exception(
+                sprintf(
+                    __('SecureScan uninstall aborted: unable to remove plugin data at %s', 'securescan'),
+                    $failedPath ?? $path
+                )
+            );
         }
     }
-    if (!plugin_securescan_remove_path($cacheDirectory)) {
-        return false;
+
+    $failedPath = null;
+    if (!plugin_securescan_remove_path($cacheDirectory, $failedPath)) {
+        plugin_securescan_throw_uninstall_exception(
+            sprintf(
+                __('SecureScan uninstall aborted: unable to remove plugin storage at %s', 'securescan'),
+                $failedPath ?? $cacheDirectory
+            )
+        );
     }
 
     $config = new \Config();

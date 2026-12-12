@@ -47,10 +47,10 @@ Requiere PHP 8.2 o posterior y GLPI 11.0.7+ o GLPI 12.x.
 
     <versions>
         <version>
-            <num>2.0.1</num>
+            <num>2.0.2</num>
             <compatibility>~11.0.7</compatibility>
             <compatibility>~12.0.0</compatibility>
-            <download_url>https://github.com/monta990/securescan/releases/download/2.0.1/securescan-2.0.1.zip</download_url>
+            <download_url>https://github.com/monta990/securescan/releases/download/2.0.2/securescan-2.0.2.zip</download_url>
         </version>
     </versions>
 

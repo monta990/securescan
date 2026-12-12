@@ -545,3 +545,18 @@ msgstr "Vous n’êtes pas autorisé à vérifier cette analyse."
 msgid "You do not have permission to scan document uploads."
 msgstr "Vous n’êtes pas autorisé à analyser les documents téléversés."
 
+#, python-format
+msgid "SecureScan uninstall aborted: plugin storage root is a symbolic link: %s"
+msgstr "Désinstallation de SecureScan interrompue : la racine de stockage du plugin est un lien symbolique : %s"
+
+#, python-format
+msgid "SecureScan uninstall aborted: unable to remove plugin data at %s"
+msgstr "Désinstallation de SecureScan interrompue : impossible de supprimer les données du plugin à l’emplacement %s"
+
+#, python-format
+msgid "SecureScan uninstall aborted: unable to remove plugin storage at %s"
+msgstr "Désinstallation de SecureScan interrompue : impossible de supprimer le stockage du plugin à l’emplacement %s"
+
+#, python-format
+msgid "SecureScan uninstall aborted: plugin document storage is inaccessible: %s"
+msgstr "Désinstallation de SecureScan interrompue : le répertoire des documents GLPI est inaccessible : %s"
