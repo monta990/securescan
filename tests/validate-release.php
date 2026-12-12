@@ -62,7 +62,7 @@ if ($minPhp !== null) {
     $readmePhpMinimums = [];
     // Match the minimum wherever it is published in README, including the
     // requirements table, prose variants such as "PHP 8.2+", and the badge.
-    if (preg_match_all('/PHP(?:\\s+is)?(?:[^A-Za-z0-9]{0,12})\\s*(?:≥|>=)?\\s*([0-9]+\\.[0-9]+)(?:\\.[0-9]+)?\\+?/i', $readme, $matches) > 0) {
+    if (preg_match_all('/PHP(?:\\s+is)?(?:[^A-Za-z0-9]{0,12})\\s*(?:≥|>=)?\\s*([0-9]+\\.[0-9]+)(?:\\.[0-9]+)?(?=\\s*(?:\\+|or\\s+newer|\\||\\*\\*|$))/im', $readme, $matches) > 0) {
         $readmePhpMinimums = array_merge($readmePhpMinimums, $matches[1]);
     }
     if (preg_match_all('/PHP-.*?%3E%3D([0-9]+\\.[0-9]+)/i', $readme, $matches) > 0) {
