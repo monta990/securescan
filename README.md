@@ -514,7 +514,7 @@ The GLPI server must be able to establish outbound HTTPS connections to the Viru
 
 ### Manual installation
 
-Run the following Bash commands. Enter the full path to the release ZIP you downloaded (for example, `~/Downloads/securescan-2.0.2.zip`):
+Run the following Bash commands. Enter the full path to the release ZIP you downloaded (for example, `~/Downloads/securescan-release.zip`):
 
 ```bash
 read -r -p "Full path to the SecureScan ZIP: " archive
