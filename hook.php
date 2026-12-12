@@ -89,14 +89,116 @@ function plugin_securescan_install(): bool
     return true;
 }
 
-function plugin_securescan_remove_path(string $path, ?string &$failedPath = null): bool
+/**
+ * Confirm that the nearest existing parent directory can be searched.
+ *
+ * Missing ancestors are allowed for optional cleanup paths, but an existing
+ * directory that cannot be read/searched is a cleanup failure.
+ */
+function plugin_securescan_is_parent_accessible(string $path, ?string &$failedPath = null): bool
 {
-    // Never follow symbolic links outside the plugin-private storage tree.
-    if (is_link($path)) {
-        if (@unlink($path) || (!file_exists($path) && !is_link($path))) {
+    $parent = dirname($path);
+
+    while (true) {
+        clearstatcache(true, $parent);
+        if (@lstat($parent) === false) {
+            $nextParent = dirname($parent);
+            if ($nextParent === $parent) {
+                $failedPath = $parent;
+                return false;
+            }
+
+            $parent = $nextParent;
+            continue;
+        }
+
+        if (!is_dir($parent) || !is_readable($parent) || !is_executable($parent)) {
+            $failedPath = $parent;
+            return false;
+        }
+
+        return true;
+    }
+}
+
+/**
+ * Confirm that a path is absent, not merely un-stat-able.
+ *
+ * When the immediate parent exists, enumerate it and make sure the basename
+ * is not present. If an ancestor is missing, the path cannot exist.
+ */
+function plugin_securescan_path_is_absent(string $path, ?string &$failedPath = null): bool
+{
+    $parent = dirname($path);
+    clearstatcache(true, $parent);
+
+    if (@lstat($parent) === false) {
+        if (plugin_securescan_is_parent_accessible($path, $failedPath)) {
             return true;
         }
+
+        $failedPath ??= $parent;
+        return false;
+    }
+
+    if (!plugin_securescan_is_parent_accessible($path, $failedPath)) {
+        return false;
+    }
+
+    $entries = @scandir($parent);
+    if (!is_array($entries)) {
+        $failedPath = $parent;
+        return false;
+    }
+
+    // A name still visible in its parent but not stat-able is an error, not absence.
+    if (in_array(basename($path), $entries, true)) {
         $failedPath = $path;
+        return false;
+    }
+
+    return true;
+}
+
+function plugin_securescan_remove_path(
+    string $path,
+    ?string &$failedPath = null,
+    bool $mustExist = false
+): bool {
+    $parentFailure = null;
+    if (!plugin_securescan_is_parent_accessible($path, $parentFailure)) {
+        $failedPath = $parentFailure ?? dirname($path);
+        return false;
+    }
+
+    clearstatcache(true, $path);
+    if (@lstat($path) === false) {
+        if (!$mustExist) {
+            $absenceFailure = null;
+            if (plugin_securescan_path_is_absent($path, $absenceFailure)) {
+                return true;
+            }
+
+            $failedPath = $absenceFailure ?? $path;
+            return false;
+        }
+
+        $failedPath = $path;
+        return false;
+    }
+
+    // Never follow symbolic links outside the plugin-private storage tree.
+    if (is_link($path)) {
+        if (@unlink($path)) {
+            return true;
+        }
+
+        $absenceFailure = null;
+        if (plugin_securescan_path_is_absent($path, $absenceFailure)) {
+            return true;
+        }
+
+        $failedPath = $absenceFailure ?? $path;
         return false;
     }
 
@@ -113,36 +215,35 @@ function plugin_securescan_remove_path(string $path, ?string &$failedPath = null
             }
 
             $childPath = $path . DIRECTORY_SEPARATOR . $entry;
-            if (!plugin_securescan_remove_path($childPath, $failedPath)) {
+            if (!plugin_securescan_remove_path($childPath, $failedPath, true)) {
                 return false;
             }
         }
 
-        if (@rmdir($path) || !plugin_securescan_is_directory($path)) {
+        if (@rmdir($path)) {
             return true;
         }
 
-        $failedPath = $path;
-        return false;
-    }
-
-    if (file_exists($path)) {
-        if (@unlink($path) || !file_exists($path)) {
+        $absenceFailure = null;
+        if (plugin_securescan_path_is_absent($path, $absenceFailure)) {
             return true;
         }
 
-        $failedPath = $path;
+        $failedPath = $absenceFailure ?? $path;
         return false;
     }
 
-    return true;
-}
+    if (@unlink($path)) {
+        return true;
+    }
 
-function plugin_securescan_is_directory(string $path): bool
-{
-    // Keep the post-rmdir filesystem check independent from PHPStan's flow
-    // narrowing of the earlier is_dir() branch.
-    return is_dir($path);
+    $absenceFailure = null;
+    if (plugin_securescan_path_is_absent($path, $absenceFailure)) {
+        return true;
+    }
+
+    $failedPath = $absenceFailure ?? $path;
+    return false;
 }
 
 /**
@@ -173,7 +274,24 @@ function plugin_securescan_throw_uninstall_exception(string $message): never
  */
 function plugin_securescan_uninstall(): bool
 {
-    $cacheDirectory = rtrim(GLPI_PLUGIN_DOC_DIR, '/\\') . '/securescan';
+    $documentDirectory = GLPI_PLUGIN_DOC_DIR;
+    $cacheDirectory = rtrim($documentDirectory, '/\\\\') . '/securescan';
+
+    // Fail closed when GLPI's private document directory cannot be searched.
+    // A failed stat must never be interpreted as an already-removed storage root.
+    clearstatcache(true, $documentDirectory);
+    if (
+        !is_dir($documentDirectory)
+        || !is_readable($documentDirectory)
+        || !is_executable($documentDirectory)
+    ) {
+        plugin_securescan_throw_uninstall_exception(
+            sprintf(
+                __('SecureScan uninstall aborted: plugin document storage is inaccessible: %s', 'securescan'),
+                $documentDirectory
+            )
+        );
+    }
 
     // Check the root before joining or traversing child paths. Otherwise a
     // malicious/replaced root symlink could make child cleanup touch external data.

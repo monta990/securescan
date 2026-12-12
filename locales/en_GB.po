@@ -546,3 +546,7 @@ msgstr "SecureScan uninstall aborted: unable to remove plugin data at %s"
 #, python-format
 msgid "SecureScan uninstall aborted: unable to remove plugin storage at %s"
 msgstr "SecureScan uninstall aborted: unable to remove plugin storage at %s"
+
+#, python-format
+msgid "SecureScan uninstall aborted: plugin document storage is inaccessible: %s"
+msgstr "SecureScan uninstall aborted: plugin document storage is inaccessible: %s"
