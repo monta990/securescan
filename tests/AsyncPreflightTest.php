@@ -126,6 +126,10 @@ $checks = [
             "if (['delete', 'restore', 'purge'].includes(submitterName)) return;",
             'const uploads = getStagedUploads(form);'
         ),
+    'Uninstall failures use GLPI displayable HTTP exceptions and retain a CLI fallback' =>
+        str_contains($uninstall, 'new HttpException(500, $message)')
+        && str_contains($uninstall, '$exception->setMessageToDisplay($message)')
+        && str_contains($uninstall, 'throw new \\RuntimeException($message)'),
     'Uninstall cleanup recursively removes private quarantine files and propagates nested failure paths' =>
         str_contains($uninstall, "'/virustotal-jobs'")
         && str_contains($uninstall, 'plugin_securescan_remove_path($childPath, $failedPath)')
