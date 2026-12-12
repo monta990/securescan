@@ -60,16 +60,19 @@ if ($minPhp !== null) {
     }
 
     $readmePhpMinimums = [];
-    if (preg_match('/PHP\s*≥\s*([0-9]+\.[0-9]+)/u', $readme, $matches) === 1) {
-        $readmePhpMinimums[] = $matches[1];
+    if (preg_match_all('/PHP\\s*(?:≥|>=)\\s*([0-9]+\\.[0-9]+)/u', $readme, $matches) > 0) {
+        $readmePhpMinimums = array_merge($readmePhpMinimums, $matches[1]);
     }
-    if (preg_match('/PHP-.*?%3E%3D([0-9]+\.[0-9]+)/i', $readme, $matches) === 1) {
-        $readmePhpMinimums[] = $matches[1];
+    if (preg_match_all('/PHP\\s+(?:is\\s+)?([0-9]+\\.[0-9]+)(?:\\.[0-9]+)?\\s+or newer/i', $readme, $matches) > 0) {
+        $readmePhpMinimums = array_merge($readmePhpMinimums, $matches[1]);
     }
-    if (count($readmePhpMinimums) !== 2
+    if (preg_match_all('/PHP-.*?%3E%3D([0-9]+\\.[0-9]+)/i', $readme, $matches) > 0) {
+        $readmePhpMinimums = array_merge($readmePhpMinimums, $matches[1]);
+    }
+    if (count($readmePhpMinimums) < 3
         || array_filter($readmePhpMinimums, static fn (string $value): bool => $value !== $minimumPhpMajorMinor) !== []
     ) {
-        $errors[] = 'README compatibility text and PHP badge must match PLUGIN_SECURESCAN_MIN_PHP_VERSION.';
+        $errors[] = 'Every README PHP minimum declaration and the PHP badge must match PLUGIN_SECURESCAN_MIN_PHP_VERSION.';
     }
 }
 libxml_use_internal_errors(true);
