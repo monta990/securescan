@@ -3,6 +3,8 @@
 ## 2.0.2 — Uninstall safety fix
 
 ### Fixed
+- Abort uninstallation when GLPI document storage or any private path cannot be searched safely.
+- Validate the ZIP archive's internal `securescan/` layout before manual extraction.
 - Translate administrator-facing uninstall failure messages using the GLPI locale.
 - Abort GLPI 11/12 plugin uninstallation with a visible exception when private storage cannot be completely removed.
 - Include the exact failing filesystem path in the administrator-facing error.

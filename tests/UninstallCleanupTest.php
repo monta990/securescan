@@ -59,6 +59,40 @@ foreach ($checks as $label => $passed) {
     }
 }
 
+// An inaccessible GLPI document directory must abort before configuration is deleted.
+Config::$deleted = false;
+chmod($base, 0000);
+clearstatcache(true, $base);
+if (!is_readable($base) || !is_executable($base)) {
+    $documentDirectoryException = null;
+    try {
+        plugin_securescan_uninstall();
+    } catch (RuntimeException $exception) {
+        $documentDirectoryException = $exception;
+    }
+
+    $documentDirectorySafe = $documentDirectoryException instanceof RuntimeException
+        && str_starts_with(
+            $documentDirectoryException->getMessage(),
+            'SecureScan uninstall aborted: plugin document storage is inaccessible: '
+        )
+        && str_contains($documentDirectoryException->getMessage(), $base)
+        && !Config::$deleted;
+    fwrite(
+        $documentDirectorySafe ? STDOUT : STDERR,
+        ($documentDirectorySafe ? 'PASS: ' : 'FAIL: ')
+            . 'inaccessible GLPI document storage aborts uninstall and preserves configuration'
+            . PHP_EOL
+    );
+    if (!$documentDirectorySafe) {
+        $failures++;
+    }
+} else {
+    fwrite(STDOUT, 'SKIP: inaccessible document-directory test requires an unprivileged filesystem user' . PHP_EOL);
+}
+chmod($base, 0700);
+clearstatcache(true, $base);
+
 // Verify that a failure in a nested file is reported with that exact file path.
 // A read-only directory is readable for traversal but does not permit unlinking
 // its child for the unprivileged user used by GitHub-hosted Linux runners.
@@ -157,6 +191,57 @@ if (mkdir($pluginDir, 0700, true)) {
         fwrite(STDERR, 'FAIL: unable to clean storage-root failure fixture: ' . ($storageCleanupFailure ?? $pluginDir) . PHP_EOL);
         $failures++;
     }
+}
+
+// A private directory that cannot be searched must be treated as a cleanup failure.
+$inaccessiblePrivateDirectory = $pluginDir . '/virustotal-pending';
+mkdir($inaccessiblePrivateDirectory, 0700, true);
+file_put_contents($inaccessiblePrivateDirectory . '/private.txt', 'preserve until permissions are restored');
+chmod($inaccessiblePrivateDirectory, 0000);
+clearstatcache(true, $inaccessiblePrivateDirectory);
+$inaccessiblePrivateSafe = null;
+if (!is_readable($inaccessiblePrivateDirectory) || !is_executable($inaccessiblePrivateDirectory)) {
+    Config::$deleted = false;
+    $inaccessiblePrivateException = null;
+    try {
+        plugin_securescan_uninstall();
+    } catch (RuntimeException $exception) {
+        $inaccessiblePrivateException = $exception;
+    }
+
+    $inaccessiblePrivateSafe = $inaccessiblePrivateException instanceof RuntimeException
+        && str_starts_with(
+            $inaccessiblePrivateException->getMessage(),
+            'SecureScan uninstall aborted: unable to remove plugin data at '
+        )
+        && str_contains($inaccessiblePrivateException->getMessage(), $inaccessiblePrivateDirectory)
+        && is_dir($inaccessiblePrivateDirectory)
+        && !Config::$deleted;
+} else {
+    fwrite(STDOUT, 'SKIP: inaccessible private-directory test requires an unprivileged filesystem user' . PHP_EOL);
+}
+chmod($inaccessiblePrivateDirectory, 0700);
+clearstatcache(true, $inaccessiblePrivateDirectory);
+if ($inaccessiblePrivateSafe === true
+    && !file_exists($inaccessiblePrivateDirectory . '/private.txt')
+) {
+    $inaccessiblePrivateSafe = false;
+}
+if ($inaccessiblePrivateSafe !== null) {
+    fwrite(
+        $inaccessiblePrivateSafe ? STDOUT : STDERR,
+        ($inaccessiblePrivateSafe ? 'PASS: ' : 'FAIL: ')
+            . 'inaccessible private directory aborts cleanup and preserves configuration'
+            . PHP_EOL
+    );
+    if (!$inaccessiblePrivateSafe) {
+        $failures++;
+    }
+}
+$inaccessibleCleanupPath = null;
+if (!plugin_securescan_remove_path($pluginDir, $inaccessibleCleanupPath)) {
+    fwrite(STDERR, 'FAIL: unable to clean inaccessible-directory fixture: ' . ($inaccessibleCleanupPath ?? $pluginDir) . PHP_EOL);
+    $failures++;
 }
 
 // A symlink used as the plugin-private root must abort the complete uninstall.

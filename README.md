@@ -522,7 +522,20 @@ archive="/home/admin/Downloads/securescan-release.zip"
 if [ -f "$archive" ]; then
     case "${archive##*/}" in
         securescan-*.zip)
-            unzip "$archive" -d /var/www/glpi/plugins
+            if archive_contents=$(unzip -Z1 "$archive" 2>/dev/null); then
+                if printf '%s\n' "$archive_contents" | awk -F/ '
+                    $0 == "securescan/setup.php" { setup_found = 1 }
+                    $0 !~ /^securescan\// { invalid_root = 1 }
+                    $0 ~ /(^|\/)\.\.(\/|$)/ { unsafe_path = 1 }
+                    END { exit !(setup_found && !invalid_root && !unsafe_path) }
+                '; then
+                    unzip "$archive" -d /var/www/glpi/plugins
+                else
+                    echo "Archive does not contain the installable securescan/ plugin layout; nothing was installed." >&2
+                fi
+            else
+                echo "Unable to read the ZIP archive; nothing was installed." >&2
+            fi
             ;;
         *)
             echo "Archive filename is not a SecureScan release ZIP; nothing was installed." >&2

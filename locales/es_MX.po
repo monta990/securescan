@@ -556,3 +556,7 @@ msgstr "Se canceló la desinstalación de SecureScan: no se pudieron eliminar lo
 #, python-format
 msgid "SecureScan uninstall aborted: unable to remove plugin storage at %s"
 msgstr "Se canceló la desinstalación de SecureScan: no se pudo eliminar el almacenamiento del complemento en %s"
+
+#, python-format
+msgid "SecureScan uninstall aborted: plugin document storage is inaccessible: %s"
+msgstr "Se canceló la desinstalación de SecureScan: el directorio de documentos de GLPI no está accesible: %s"
