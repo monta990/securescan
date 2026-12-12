@@ -514,13 +514,15 @@ The GLPI server must be able to establish outbound HTTPS connections to the Viru
 
 ### Manual installation
 
-Run these commands from the directory where you downloaded the SecureScan archive:
+Run the following Bash commands. Enter the full path to the release ZIP you downloaded (for example, `~/Downloads/securescan-2.0.2.zip`):
 
 ```bash
-cd /var/www/glpi/plugins
-archive="$(find . -maxdepth 1 -type f -name 'securescan-*.zip' -print -quit)"
-test -n "$archive" || { echo "Download the SecureScan ZIP into this directory first." >&2; exit 1; }
-unzip "$archive"
+read -r -p "Full path to the SecureScan ZIP: " archive
+if [[ -f "$archive" && "$(basename "$archive")" == securescan-*.zip ]]; then
+    unzip "$archive" -d /var/www/glpi/plugins
+else
+    echo "Archive not found or filename is not a SecureScan release ZIP; nothing was installed." >&2
+fi
 ```
 
 The plugin directory must be named exactly:
